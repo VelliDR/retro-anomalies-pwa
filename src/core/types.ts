@@ -92,6 +92,7 @@ export interface VanGoghParams {
   brushMinLength: number;
   brushMaxLength: number;
   impasto: boolean;
+  colorVibration?: number;
 }
 
 export interface MinecraftParams {

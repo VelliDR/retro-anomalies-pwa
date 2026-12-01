@@ -35,9 +35,11 @@ void main() {
 
   if (uGrade > 0.5) {
     float l = dot(sum.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 sat = mix(vec3(l), sum.rgb, 1.38);
-    vec3 con = (sat - 0.5) * 1.08 + 0.5;
-    sum.rgb = clamp(con, 0.0, 1.0);
+    vec3 sat = mix(vec3(l), sum.rgb, 1.32);
+    vec3 con = (sat - 0.5) * 1.06 + 0.5;
+    // Sıcak keten astar tonuyla harmanla (gölgeleri Prusya derinliğinde tut)
+    vec3 linen = vec3(0.84, 0.79, 0.69);
+    sum.rgb = clamp(mix(con, linen, 0.06), 0.0, 1.0);
   }
   fragColor = sum;
 }
@@ -94,34 +96,39 @@ void main() {
   float u = vUv.x;
   float v = vUv.y;
 
-  float endFade = smoothstep(0.0, 0.12, u) * smoothstep(1.0, 0.84, u);
-  float edgeMask = 1.0 - smoothstep(0.76, 1.0, abs(v));
-  float bristles = max(3.0, floor(vMeta));
+  float endFade = smoothstep(0.0, 0.06, u) * smoothstep(1.0, 0.84, u);
+  float edgeMask = 1.0 - smoothstep(0.86, 1.0, abs(v));
+  float bristles = clamp(floor(vMeta), 2.5, 4.5);
   float seed = fract(vMeta);
 
-  // Kıl izleri ve analitik yükseklik türevi
+  // Geniş ve kremamsı yağlı boya kıl sırtları (ince metalik gürültüyü önler)
   float freq = bristles * 3.14159265;
-  float phase = v * freq + sin(u * 6.2831853 + seed * 17.3) * 0.55;
+  float phase = v * freq + sin(u * 4.5 + seed * 17.3) * 0.26;
   float ridge = 0.5 + 0.5 * cos(phase);
-  float dRidgeDv = -sin(phase) * (0.35 + 0.12 * bristles * 0.2);
-  float dTaperDu = cos(u * 3.14159265) * 0.45;
+  float edgeRim = smoothstep(0.62, 0.92, abs(v)) * (1.0 - smoothstep(0.92, 1.0, abs(v)));
+  float heightProfile = clamp((0.68 + 0.26 * ridge + 0.16 * edgeRim) * endFade * edgeMask, 0.0, 1.0);
 
-  // Kıl başına mikro ton çeşitliliği
+  float dRidgeDv = -sin(phase) * (0.28 + 0.05 * bristles);
+  float dRimDv = sign(v) * smoothstep(0.55, 0.88, abs(v)) * (1.0 - smoothstep(0.88, 1.0, abs(v))) * 0.48;
+  float dTaperDu = cos(u * 3.14159265) * 0.38;
+
+  // Fırçada çift pigment yüklemesi (kıl başına yumuşak sıcak/soğuk ton geçişi)
   float bristleId = floor((v * 0.5 + 0.5) * bristles);
   float bRand = hash11(bristleId * 19.31 + seed * 97.13) - 0.5;
-  vec3 paintRgb = clamp(vColor.rgb + vec3(bRand * 0.085) + (ridge - 0.5) * 0.05, 0.0, 1.0);
+  vec3 dualTint = mix(vec3(-0.022, -0.004, 0.026), vec3(0.028, 0.016, -0.020), bRand + 0.5);
+  vec3 paintRgb = clamp(vColor.rgb + vec3(bRand * 0.06) + dualTint + (ridge - 0.5) * 0.036, 0.0, 1.0);
 
-  // Kıllar arası ince boşluk bırakarak dokulu yağlı boya görünümü ver
-  float bristleGap = smoothstep(0.04, 0.34, ridge + 0.22);
-  float alpha = clamp(vColor.a * endFade * edgeMask * (0.72 + 0.28 * bristleGap), 0.0, 1.0);
+  float tipBreak = mix(0.90, 0.56, smoothstep(0.72, 1.0, u));
+  float bristleGap = smoothstep(0.04, 0.36, ridge + tipBreak * 0.40);
+  float alpha = clamp(vColor.a * endFade * edgeMask * (0.84 + 0.16 * bristleGap), 0.0, 1.0);
   if (alpha < 0.01) discard;
 
   vec2 perp = vec2(-vDir.y, vDir.x);
-  vec2 slope = (vDir * dTaperDu + perp * dRidgeDv) * endFade;
+  vec2 slope = (vDir * dTaperDu + perp * (dRidgeDv + dRimDv)) * endFade;
   vec2 encSlope = clamp(slope * 0.5 + 0.5, 0.0, 1.0);
 
   fragColor = vec4(paintRgb, alpha);
-  fragNormal = vec4(encSlope, clamp(ridge * endFade, 0.0, 1.0), alpha);
+  fragNormal = vec4(encSlope, heightProfile, alpha);
 }
 `;
 
@@ -144,9 +151,10 @@ void main() {
   }
 
   vec4 normSample = texture(uNormalTex, vUv);
-  vec2 texel = 1.0 / uResolution;
+  vec2 texel = 1.6 / uResolution;
 
-  // Komşu yükseklik farkı ile makro boya kabartma kenarı
+  // Komşu yükseklik farkı ile yumuşak yağlı boya kabartma kenarı ve oyuk gölgesi
+  float hC = normSample.b;
   float hL = texture(uNormalTex, vUv - vec2(texel.x, 0.0)).b;
   float hR = texture(uNormalTex, vUv + vec2(texel.x, 0.0)).b;
   float hD = texture(uNormalTex, vUv - vec2(0.0, texel.y)).b;
@@ -154,23 +162,27 @@ void main() {
 
   vec2 analyticSlope = normSample.rg * 2.0 - 1.0;
   analyticSlope.y = -analyticSlope.y;
-  vec2 macroGrad = vec2(hR - hL, hU - hD) * 1.4;
-  vec2 combinedSlope = (analyticSlope * 0.9 + macroGrad) * normSample.a;
+  vec2 macroGrad = vec2(hR - hL, hU - hD) * 1.35;
+  vec2 combinedSlope = (analyticSlope * 0.50 + macroGrad) * normSample.a;
 
-  // Sol-üst yönlü atölye ışığı (Blinn-Phong)
-  vec3 N = normalize(vec3(-combinedSlope.x, -combinedSlope.y, 0.85));
-  vec3 L = normalize(vec3(-0.55, 0.65, 0.82));
+  // Fırça sırtları arası yumuşak derinlik gölgesi (crevice occlusion)
+  float avgH = (hL + hR + hD + hU) * 0.25;
+  float crevice = clamp((avgH - hC) * 1.15, 0.0, 0.13) * normSample.a;
+
+  // Sol-üst yönlü doğal atölye ışığı (yağlı boya saten parlaklığı)
+  vec3 N = normalize(vec3(-combinedSlope.x, -combinedSlope.y, 0.88));
+  vec3 L = normalize(vec3(-0.50, 0.65, 0.82));
   vec3 V = vec3(0.0, 0.0, 1.0);
   vec3 H = normalize(L + V);
 
   float diff = clamp(dot(N, L), 0.0, 1.0);
-  float spec = pow(clamp(dot(N, H), 0.0, 1.0), 34.0) * normSample.a;
+  float spec = pow(clamp(dot(N, H), 0.0, 1.0), 18.0) * normSample.a;
 
   // İnce keten tuval dokusu
   vec2 pxCoord = vUv * uResolution;
-  float weave = (sin(pxCoord.x * 1.4) * sin(pxCoord.y * 1.4)) * 0.014;
+  float weave = (sin(pxCoord.x * 1.25) * sin(pxCoord.y * 1.25)) * 0.011;
 
-  vec3 lit = base.rgb * (0.86 + 0.24 * diff + weave) + vec3(0.20 * spec);
+  vec3 lit = base.rgb * (0.87 + 0.21 * diff - crevice + weave) + vec3(0.13, 0.125, 0.105) * spec;
   fragColor = vec4(clamp(lit, 0.0, 1.0), base.a);
 }
 `;
@@ -326,13 +338,13 @@ export class VanGoghEngine implements IImageEngine<VanGoghParams> {
     const gl = webgl2Pipeline.getContext();
     if (!gl) return false;
 
-    const blurProg = webgl2Pipeline.compileQuadProgram('vg_underpaint_v1', UNDERPAINT_BLUR_FS);
+    const blurProg = webgl2Pipeline.compileQuadProgram('vg_underpaint_v2', UNDERPAINT_BLUR_FS);
     const brushProg = webgl2Pipeline.compileProgram(
-      'vg_brush_v1',
+      'vg_brush_v3',
       BRUSH_RIBBON_VS,
       BRUSH_RIBBON_FS
     );
-    const lightProg = webgl2Pipeline.compileQuadProgram('vg_impasto_v2', IMPASTO_LIGHT_FS);
+    const lightProg = webgl2Pipeline.compileQuadProgram('vg_impasto_v4', IMPASTO_LIGHT_FS);
     if (!blurProg || !brushProg || !lightProg) return false;
 
     const srcTex = webgl2Pipeline.uploadCanvasTexture(sourceCanvas, true);
@@ -485,56 +497,52 @@ export class VanGoghEngine implements IImageEngine<VanGoghParams> {
       if (pts.length < 2) continue;
 
       const [r, g, b] = stroke.rgb;
-      const halfW = stroke.width * 0.5;
-      const bristles = Math.max(3, Math.min(5, stroke.bristles));
-
-      for (let br = 0; br < bristles; br++) {
-        const frac = br / (bristles - 1) - 0.5;
-        const offset = frac * stroke.width * 0.72;
-        const shade = Math.round(frac * 18);
-        const rr = clamp(r + shade, 0, 255);
-        const gg = clamp(g + shade, 0, 255);
-        const bb = clamp(b + shade, 0, 255);
-
-        ctx.strokeStyle = `rgba(${rr}, ${gg}, ${bb}, ${stroke.alpha})`;
-        ctx.lineWidth = Math.max(0.8 * scale, (stroke.width / bristles) * 1.15);
-
+      const traceCenterPath = (ox: number, oy: number) => {
         ctx.beginPath();
         for (let i = 0; i < pts.length; i++) {
           const p = pts[i]!;
-          const prev = pts[Math.max(0, i - 1)]!;
-          const next = pts[Math.min(pts.length - 1, i + 1)]!;
-          const dx = next.x - prev.x;
-          const dy = next.y - prev.y;
-          const len = Math.hypot(dx, dy) || 1;
-          const ox = p.x + (-dy / len) * offset;
-          const oy = p.y + (dx / len) * offset;
-
-          if (i === 0) ctx.moveTo(ox, oy);
-          else ctx.lineTo(ox, oy);
+          if (i === 0) ctx.moveTo(p.x + ox, p.y + oy);
+          else ctx.lineTo(p.x + ox, p.y + oy);
         }
         ctx.stroke();
+      };
+
+      // 1. Impasto dip gölgesi (sağ-alt)
+      if (impasto && stroke.impastoStrength > 0.45) {
+        const reliefOffset = Math.max(0.9, 1.15 * scale);
+        ctx.lineWidth = stroke.width * 0.92;
+        ctx.strokeStyle = `rgba(10, 14, 24, ${stroke.alpha * 0.24})`;
+        traceCenterPath(reliefOffset, reliefOffset);
       }
 
-      if (impasto && stroke.impastoStrength > 0.5) {
-        const reliefOffset = Math.max(0.7, 0.9 * scale);
-        ctx.lineWidth = Math.max(0.6 * scale, halfW * 0.25);
+      // 2. Ana kalın yağlı boya gövdesi
+      ctx.lineWidth = stroke.width;
+      ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${stroke.alpha})`;
+      traceCenterPath(0, 0);
 
-        ctx.strokeStyle = `rgba(0, 0, 0, ${stroke.alpha * 0.2})`;
-        ctx.beginPath();
-        pts.forEach((p, idx) => {
-          if (idx === 0) ctx.moveTo(p.x + reliefOffset, p.y + reliefOffset);
-          else ctx.lineTo(p.x + reliefOffset, p.y + reliefOffset);
-        });
-        ctx.stroke();
+      // 3. Kıl içi pigment sırtları (hızlı ve belirgin fırça dokusu)
+      const ridgeShift = stroke.width * 0.26;
+      const p0 = pts[0]!;
+      const p1 = pts[pts.length - 1]!;
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
 
-        ctx.strokeStyle = `rgba(255, 255, 255, ${stroke.alpha * 0.34})`;
-        ctx.beginPath();
-        pts.forEach((p, idx) => {
-          if (idx === 0) ctx.moveTo(p.x - reliefOffset, p.y - reliefOffset);
-          else ctx.lineTo(p.x - reliefOffset, p.y - reliefOffset);
-        });
-        ctx.stroke();
+      ctx.lineWidth = Math.max(1.1 * scale, stroke.width * 0.26);
+      ctx.strokeStyle = `rgba(${clamp(r + 22, 0, 255)}, ${clamp(g + 18, 0, 255)}, ${clamp(b + 10, 0, 255)}, ${stroke.alpha * 0.58})`;
+      traceCenterPath(-nx * ridgeShift, -ny * ridgeShift);
+
+      ctx.strokeStyle = `rgba(${clamp(r - 20, 0, 255)}, ${clamp(g - 16, 0, 255)}, ${clamp(b - 10, 0, 255)}, ${stroke.alpha * 0.52})`;
+      traceCenterPath(nx * ridgeShift, ny * ridgeShift);
+
+      // 4. Üst yağlı boya kabartma parlaklığı (sol-üst atölye ışığı)
+      if (impasto && stroke.impastoStrength > 0.45) {
+        const hiOff = Math.max(0.75, 0.95 * scale);
+        ctx.lineWidth = Math.max(0.9 * scale, stroke.width * 0.18);
+        ctx.strokeStyle = `rgba(255, 250, 236, ${stroke.alpha * 0.28})`;
+        traceCenterPath(-hiOff, -hiOff);
       }
     }
 

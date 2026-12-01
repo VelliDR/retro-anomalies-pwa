@@ -6,47 +6,47 @@ Görsel dönüştürme, piksel sanatı ve metin efektleri oluşturmak için geli
 
 - **Piksel Efekti:** Görselleri piksel tabanlı grafiklere çevirme.
 - **Glitch Metin & Görsel:** Metin ve resimler üzerinde bozulma/glitch efektleri oluşturma.
-- **PWA Desteği:** İnternet bağlantısı olmadan da çalışabilme ve cihaza yükleneb
+- **PWA Desteği:** İnternet bağlantısı olmadan da çalışabilme ve cihaza yüklenebilme.
 
 ---
 
 ## Anomalies // Retro Media Lab (v2.10) 🎨
 
-Fotoğrafları tamamen tarayıcı üzerinde, sunucuya hiçbir veri göndermeden işleyen **çevrimdışı PWA** görsel efekt laboratuvarı. WebGL2 shader hızlandırma ve Web Worker arka plan işleme desteğiyle yüksek çözünürlüklü görsellerde akıcı çalışır.
+Fotoğrafları tamamen kendi cihazınızda, sunucuya hiçbir veri göndermeden dönüştüren **çevrimdışı** görsel efekt stüdyosu. Büyük boyutlu fotoğraflarda bile donmadan, akıcı şekilde çalışır.
 
 ### Efekt Motorları 🎛️
 
-- **Pixel Art:** Game Boy, GB Pocket, CGA, C64, PICO-8, NES, 1-Bit Monokrom, Cyberpunk ve Vaporwave paletleriyle Bayer, Floyd-Steinberg veya Atkinson dithering ve opsiyonel LCD piksel ızgarası.
-- **Spider Glitch:** Kromatik kayma, Ben-Day nokta deseni, keskin poligon parçaları, varyasyon yenileme ve mobilde sarsıntı/eğim (jiroskop) tepkisi *(WebGL2 + CPU)*.
-- **Sensor Corrupt:** Chaos blok bozulmaları ve Standard RGB satır/bit kayması *(Web Worker)*.
-- **Glitch Tipografi:** Görsele otomatik sığan RGB Shift, VHS Timestamp ve Punk Stamp metin efektleri.
-- **CRT TV:** Ayarlanabilir tarama çizgileri, fosfor bloom parlaması, RGB aperture grille ızgarası ve tüp eğriliği *(WebGL2 + CPU)*.
-- **ASCII Matrix:** Karakter seti (Yoğunluk, Binary, Hex, Özel Metin) ve Matrix/Amber/Cyan/Daktilo/Renkli ASCII modları *(WebGL2 + CPU)*.
-- **Market Fişi:** Termal kağıt dokusu, Atkinson/Bayer tarama, yazıcı aşınması, tırtıklı kenarlar ve opsiyonel POS barkod alt bilgisi *(Web Worker)*.
-- **Termal Görüş (FLIR):** Ironbow, Rainbow ve Emerald renk haritaları *(WebGL2 + CPU)*.
-- **CMYK Matbaa:** Ofset baskı halftone rozet açıları ve ayarlanabilir kanal kayması *(WebGL2 + CPU)*.
-- **Kötü Fotokopi (Fanzine):** Yüksek kontrastlı fanzin eşikleme ve toner kirliliği *(WebGL2 + CPU)*.
-- **Color Clash:** ZX Spectrum 8×8 renk niteliği çakışması benzetimi *(Web Worker)*.
-- **Van Gogh:** Scharr yapı tensörü, OKLab pigment titreşimi, kıvrımlı fırça şeritleri ve Blinn-Phong impasto kabartma ışığı *(WebGL2 + Web Worker)*.
-- **Minecraft:** OKLab renk eşlemeli 2D dokulu harita ve 2.5D izometrik voksel yığınları (Klasik / Renkli palet).
-- **Kartpostal / Pul:** Tırtıklı pul çerçevesi, opsiyonel posta damgası mührü ve Scharr tensörü tabanlı banknot gravür tarama *(Web Worker)*.
+- **Pixel Art:** Game Boy, CGA, C64, PICO-8, NES ve neon retro paletlerle fotoğrafları nostaljik piksel sanatına çevirir; isteğe bağlı LCD piksel ızgarası ekler.
+- **Spider Glitch:** Renk kaymaları, çizgi roman nokta dokusu, keskin parça efektleri, yenilenebilir düzenler ve telefonda sallama/eğme hareketine tepki veren dinamik bozulmalar oluşturur.
+- **Sensor Corrupt:** Bozuk kamera sensörü ve dijital kaset paraziti görünümü verir; tek tıkla farklı bozulma çeşitleri üretir.
+- **Glitch Tipografi:** Görsele otomatik sığan RGB kaymalı başlık, VHS tarih/saat yazısı veya punk damga metni ekler.
+- **CRT TV:** Eski tüplü televizyonların tarama çizgilerini, fosfor parlamasını, renkli ekran ızgarasını ve cam kavisini canlandırır.
+- **ASCII Matrix:** Fotoğrafları harflerden, ikilik sayılardan veya kendi yazdığınız kelimelerden oluşan yeşil Matrix, kehribar, camgöbeği, daktilo kağıdı ya da renkli karakter tablolarına çevirir.
+- **Market Fişi:** Taze ya da sararmış kasa fişi kağıdına nokta baskısı, yıpranma izleri, tırtıklı kenarlar ve fiş altı barkod görünümü ekler.
+- **Termal Görüş (FLIR):** Isı kamerası görünümünde sıcak ve soğuk tonları farklı renk paletleriyle görselleştirir.
+- **CMYK Matbaa:** Eski dergi ve gazete baskılarındaki dört renkli nokta dokusunu ve hafif baskı kaymalarını taklit eder.
+- **Kötü Fotokopi (Fanzine):** Sert siyah-beyaz kontrast ve toner lekeleriyle fotokopi zine estetiği üretir.
+- **Color Clash:** 80'lerin klasik ev bilgisayarlarındaki blok bazlı renk taşması hissini yaşatır.
+- **Van Gogh:** Kıvrımlı fırça darbeleri, sıcak-soğuk renk titreşimi, yıldız ve ışık parlamaları ile üç boyutlu yağlı boya kabartma dokusuyla görselleri tabloya dönüştürür.
+- **Minecraft:** Fotoğrafları küp blok dokularından oluşan düz haritalara veya üç boyutlu izometrik blok yığınlarına çevirir.
+- **Kartpostal / Pul:** Tırtıklı posta pulu çerçevesi, nostaljik posta mührü ve banknot gravürü tarzında el çizimi tarama efektleri uygular.
 
 ### Öne Çıkan Özellikler ✨
 
-- **Hazır Tarifler & Çevrimdışı Örnekler:** Tek tıkla uygulanabilen kürasyonlu tarifler ve dosya yüklemeden denenebilen dahili örnek görseller.
-- **Önce / Sonra & Hızlı Önizleme:** Etkileşimli sürgülü bölünmüş ekran, basılı tutarak orijinale bakma ve anlık GPU/Worker/CPU telemetrisi.
-- **Global Metin Damgası:** Tüm motorların üzerine çizgi roman kapak çerçevesi ve konumlandırılabilir onomatopoeia metin damgası ekleme.
-- **Esnek Dışa Aktarma & Pano:** PNG/WEBP/JPEG dışa aktarma, çıktı boyut önizlemesi, tek tıkla panoya kopyalama (`Ctrl+V` yapıştırma dahil), Web Share ve hareketli WebM döngü kaydı.
-- **Duyarlı Stüdyo Arayüzü:** Geniş ekranlarda iki sütunlu stüdyo düzeni ve tek tıkla WebGL2 / CPU geçişi.
+- **Hazır Tarifler & Örnek Görseller:** Dosya seçmeden de hemen deneyebileceğiniz hazır sahneler ve tek tıkla uygulanabilen efekt tarifleri.
+- **Önce / Sonra & Hızlı Bakış:** Kaydırmalı bölünmüş ekranla ya da basılı tutarak orijinal fotoğrafla sonucu anında kıyaslama.
+- **Çizgi Roman Çerçevesi ve Metin Damgası:** Tüm efektlerin üzerine konumu ayarlanabilen çizgi roman ses efekti yazısı ve kapak çerçevesi ekleme.
+- **Kolay Paylaşım ve Kayıt:** PNG, WEBP veya JPEG olarak kalite ve boyut seçip indirme, tek tıkla panoya kopyalama (`Ctrl+V` ile görsel yapıştırma dahil), paylaşma ve kısa hareketli WebM video klibi kaydetme (`JPG/PNG/WEBP/HEIC` desteği).
+- **Çevrimdışı ve Hızlı:** Tüm düzenlemeler tarayıcınızda kalır; uygulama cihazınıza yüklenip internetsiz ortamlarda da kullanılabilir.
 
 ### Geliştirme ve Test Komutları 💻
 
 ```bash
 npm install
 npm run dev        # Yerel geliştirme sunucusu
-npm run lint       # ESLint kod denetimi
-npm run typecheck  # TypeScript tip denetimi
-npm test           # Vitest birim testleri
-npm run build      # Üretim derlemesi ve PWA manifest üretimi
-npm run test:e2e   # Playwright tarayıcı testleri
+npm run lint       # Kod denetimi
+npm run typecheck  # Tip denetimi
+npm test           # Birim testleri
+npm run build      # Üretim derlemesi ve PWA paketi
+npm run test:e2e   # Tarayıcı testleri
 ```

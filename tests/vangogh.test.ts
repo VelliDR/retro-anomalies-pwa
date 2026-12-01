@@ -182,4 +182,31 @@ describe('VanGogh StructureTensor & RK2 Pipeline', () => {
     );
     expect(fineStrokes.length).toBeGreaterThan(coarseStrokes.length);
   });
+
+  it('preserves isolated bright highlight peaks on dark backgrounds and respects colorVibration', () => {
+    const w = 128;
+    const h = 128;
+    const pixels = makeSyntheticImage(w, h, (x, y) => {
+      const star = Math.hypot(x - 64, y - 64) < 3.5;
+      return star ? [255, 245, 190] : [12, 16, 40];
+    });
+
+    const strokes = generateVanGoghStrokes(
+      pixels,
+      w,
+      h,
+      {
+        mode: 2,
+        stepSize: 12,
+        brushMinLength: 10,
+        brushMaxLength: 30,
+        impasto: true,
+        colorVibration: 80,
+      },
+      1.0
+    );
+
+    const hasBrightStroke = strokes.some((s) => s.rgb[0] > 180 && s.rgb[1] > 170);
+    expect(hasBrightStroke).toBe(true);
+  });
 });

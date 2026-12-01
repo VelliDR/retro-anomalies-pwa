@@ -221,17 +221,20 @@ export function sampleFlowDirection(
   const ny = (y / scale) * 0.0028;
 
   if (mode === 2) {
-    // Yıldızlı Gece Modu: Çok oktavlı divergence-free Curl Noise + kenar uyumu
-    const c1 = noise.curl(nx * 1.4, ny * 1.4, 0.02);
-    const c2 = noise.curl(nx * 3.1 + 7.3, ny * 3.1 + 2.9, 0.02);
-    const cx = c1.vx + c2.vx * 0.45;
-    const cy = c1.vy + c2.vy * 0.45;
+    // Yıldızlı Gece Modu: Büyük ölçekli süpürücü S-dalgaları + geniş divergence-free girdaplar
+    const c1 = noise.curl(nx * 0.52, ny * 0.52, 0.02);
+    const c2 = noise.curl(nx * 1.05 + 5.7, ny * 1.05 + 3.1, 0.02);
+    const waveVx = 0.9 + 0.24 * Math.cos(ny * 1.8 + nx * 0.5);
+    const waveVy = 0.46 * Math.sin(nx * 1.25 - ny * 0.5);
+
+    const cx = c1.vx * 0.7 + c2.vx * 0.22 + waveVx * 0.55;
+    const cy = c1.vy * 0.7 + c2.vy * 0.22 + waveVy * 0.55;
     const cLen = Math.hypot(cx, cy) || 1;
     const cvx = cx / cLen;
     const cvy = cy / cLen;
 
-    // Yüksek coherence kenarlarda nesneyi koru, düşük coherence alanlarda girdap oluştur
-    const wTensor = 0.22 + 0.72 * t.coherence;
+    // Yüksek coherence kenarlarda nesneyi koru, düşük coherence alanlarda geniş akışlar kur
+    const wTensor = 0.16 + 0.82 * t.coherence;
     const dot = t.vx * cvx + t.vy * cvy;
     const alignSign = dot < 0 ? -1 : 1;
     const bx = t.vx * alignSign * wTensor + cvx * (1 - wTensor);
@@ -243,27 +246,39 @@ export function sampleFlowDirection(
   if (mode === 3) {
     // Merkez / Radyal + Kenar Harmanlama
     const dx = x - field.width * 0.5;
-    const dy = y - field.height * 0.5;
+    const dy = y - field.height * 0.45;
     const radLen = Math.hypot(dx, dy) || 1;
-    // Merkez etrafında teğetsel akış
-    const rvx = -dy / radLen;
-    const rvy = dx / radLen;
+    // Merkez etrafında teğetsel akış + hafif nefes alan curl sapması
+    const c = noise.curl(nx * 1.1, ny * 1.1, 0.02);
+    const rvx = -dy / radLen + c.vx * 0.22;
+    const rvy = dx / radLen + c.vy * 0.22;
+    const rNorm = Math.hypot(rvx, rvy) || 1;
+    const tvx = rvx / rNorm;
+    const tvy = rvy / rNorm;
 
-    const dot = t.vx * rvx + t.vy * rvy;
+    const dot = t.vx * tvx + t.vy * tvy;
     const alignSign = dot < 0 ? -1 : 1;
-    const wTensor = 0.15 + 0.85 * t.coherence;
-    const bx = t.vx * alignSign * wTensor + rvx * (1 - wTensor);
-    const by = t.vy * alignSign * wTensor + rvy * (1 - wTensor);
+    const wTensor = 0.16 + 0.84 * t.coherence;
+    const bx = t.vx * alignSign * wTensor + tvx * (1 - wTensor);
+    const by = t.vy * alignSign * wTensor + tvy * (1 - wTensor);
     const len = Math.hypot(bx, by) || 1;
     return { vx: bx / len, vy: by / len, gradMag: t.gradMag, coherence: t.coherence };
   }
 
-  // Mod 1: Paralel Hat Akışı (düşük coherence alanlarda hafif Perlin salınımı)
-  const drift = (noise.sample(nx * 1.8, ny * 1.8) - 0.5) * turbulence * (1.15 - t.coherence);
-  const angle = Math.atan2(t.vy, t.vx) + drift;
+  // Mod 1: Paralel Hat Akışı (düşük coherence alanlarda gürültü yerine uyumlu ressam eğimi)
+  const drift = (noise.sample(nx * 1.1, ny * 1.1) - 0.5) * turbulence * (1.1 - t.coherence);
+  const sweepAngle = -0.2 + drift;
+  const svx = Math.cos(sweepAngle);
+  const svy = Math.sin(sweepAngle);
+  const dot = t.vx * svx + t.vy * svy;
+  const alignSign = dot < 0 ? -1 : 1;
+  const wTensor = Math.min(1, 0.22 + 0.88 * t.coherence);
+  const bx = t.vx * alignSign * wTensor + svx * (1 - wTensor);
+  const by = t.vy * alignSign * wTensor + svy * (1 - wTensor);
+  const len = Math.hypot(bx, by) || 1;
   return {
-    vx: Math.cos(angle),
-    vy: Math.sin(angle),
+    vx: bx / len,
+    vy: by / len,
     gradMag: t.gradMag,
     coherence: t.coherence,
   };
@@ -297,16 +312,18 @@ export function traceStreamlineRK2(
   let hasPrev = false;
 
   for (let step = 0; step < options.maxSteps; step++) {
-    if (currX < 2 || currX >= width - 2 || currY < 2 || currY >= height - 2) break;
+    if (currX < -4 || currX > width + 4 || currY < -4 || currY > height + 4) break;
 
-    const k1 = sampleFlowDirection(field, currX, currY, options.mode, noise, scale, options.turbulence);
+    const sx1 = Math.max(0, Math.min(width - 1, currX));
+    const sy1 = Math.max(0, Math.min(height - 1, currY));
+    const k1 = sampleFlowDirection(field, sx1, sy1, options.mode, noise, scale, options.turbulence);
     if (hasPrev && k1.vx * prevVx + k1.vy * prevVy < 0) {
       k1.vx = -k1.vx;
       k1.vy = -k1.vy;
     }
 
-    const midX = Math.max(1, Math.min(width - 2, currX + k1.vx * options.stepLength * 0.5));
-    const midY = Math.max(1, Math.min(height - 2, currY + k1.vy * options.stepLength * 0.5));
+    const midX = Math.max(0, Math.min(width - 1, currX + k1.vx * options.stepLength * 0.5));
+    const midY = Math.max(0, Math.min(height - 1, currY + k1.vy * options.stepLength * 0.5));
     const k2 = sampleFlowDirection(field, midX, midY, options.mode, noise, scale, options.turbulence);
 
     // Sign-consistent yarı-vektör hizalaması: ±180° geri katlanmayı önler
@@ -317,7 +334,7 @@ export function traceStreamlineRK2(
 
     const nextX = currX + k2.vx * options.stepLength;
     const nextY = currY + k2.vy * options.stepLength;
-    if (nextX < 1 || nextX >= width - 1 || nextY < 1 || nextY >= height - 1) break;
+    if (nextX < -6 || nextX > width + 6 || nextY < -6 || nextY > height + 6) break;
 
     // Renk bariyeri kontrolü (keskin nesne kenarlarından taşmayı engeller)
     if (step >= 1) {
@@ -361,8 +378,10 @@ export function generateStratifiedSeeds(
 
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      const x = Math.min(width - 1, (col + 0.1 + rng() * 0.8) * cellSize);
-      const y = Math.min(height - 1, (row + 0.1 + rng() * 0.8) * cellSize);
+      const rawX = (col - 0.12 + rng() * 1.15) * cellSize;
+      const rawY = (row - 0.12 + rng() * 1.15) * cellSize;
+      const x = Math.max(0, Math.min(width - 1, rawX));
+      const y = Math.max(0, Math.min(height - 1, rawY));
       seeds.push({ x, y });
     }
   }
