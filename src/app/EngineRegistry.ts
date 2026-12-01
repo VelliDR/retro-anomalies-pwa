@@ -43,21 +43,31 @@ export function createEngines(): EngineCollection {
   };
 }
 
+export function createDefaultEngineParams<K extends EngineId>(id: K): EngineParamsMap[K] {
+  return createDefaultParams()[id];
+}
+
 export function createDefaultParams(): EngineParamsMap {
   return {
-    pixelart: { pixelSize: 128, paletteKey: 'gameboy', ditherMode: 'bayer' },
-    thermalpaper: { paperType: 'aged', wear: 30, tornEdge: true, ditherMode: 'atkinson' },
+    pixelart: { pixelSize: 128, paletteKey: 'gameboy', ditherMode: 'bayer', pixelGrid: false },
+    thermalpaper: {
+      paperType: 'aged',
+      wear: 30,
+      tornEdge: true,
+      ditherMode: 'atkinson',
+      receiptFooter: false,
+    },
     ascii: { charSetKey: 'density', colorMode: 'matrix', fontSize: 10, customText: 'ANOMALIES' },
-    crttv: { scanlineGap: 3, phosphorGlow: true },
+    crttv: { scanlineGap: 3, phosphorGlow: true, rgbMask: false, curvature: 0 },
     flir: { mode: 'ironbow' },
     cmyk: { offsetPx: 5, dotSize: 8 },
     fanzine: { contrastBoost: 2.5, tonerNoise: 40 },
     colorclash: { blockSize: 8 },
-    glitch: { intensity: 40, gyroEffect: false },
+    glitch: { intensity: 40, gyroEffect: false, seed: 2099 },
     textglitch: { text: 'SYSTEM ERROR', style: 'rgb_shift', fontSize: 42 },
     vangogh: { mode: 2, stepSize: 12, brushMinLength: 10, brushMaxLength: 30, impasto: true },
     minecraft: { mode: 1, blockSize: 24, paletteKey: 'classic' },
-    postcard: { mode: 'halftone_paper', stampMargin: 28, engraveDensity: 6 },
+    postcard: { mode: 'halftone_paper', stampMargin: 28, engraveDensity: 6, postmark: false },
     sensorcorrupt: {
       mode: 'chaos',
       noiseIntensity: 55,
@@ -75,9 +85,91 @@ export function createDefaultTextOverlay(): TextOverlayParams {
     text: 'THWIP!',
     color: '#ff0055',
     scale: 1.0,
+    position: 'top',
     comicFrame: false,
   };
 }
+
+export interface StudioPreset<K extends EngineId = EngineId> {
+  id: string;
+  label: string;
+  icon: string;
+  engine: K;
+  params: Partial<EngineParamsMap[K]>;
+  textOverlay?: Partial<TextOverlayParams>;
+}
+
+export const STUDIO_PRESETS: readonly StudioPreset[] = [
+  {
+    id: 'starry-impasto',
+    label: 'Yıldızlı Gece',
+    icon: '🎨',
+    engine: 'vangogh',
+    params: { mode: 2, stepSize: 10, brushMinLength: 8, brushMaxLength: 32, impasto: true },
+    textOverlay: { enabled: false, comicFrame: false },
+  },
+  {
+    id: 'spider-verse',
+    label: 'Spider-Verse',
+    icon: '🕸️',
+    engine: 'glitch',
+    params: { intensity: 65, gyroEffect: false, seed: 4208 },
+    textOverlay: {
+      enabled: true,
+      text: 'THWIP!',
+      color: '#ff0055',
+      scale: 1.1,
+      position: 'top',
+      comicFrame: true,
+    },
+  },
+  {
+    id: 'arcade-crt',
+    label: '90s Tüplü CRT',
+    icon: '📺',
+    engine: 'crttv',
+    params: { scanlineGap: 3, phosphorGlow: true, rgbMask: true, curvature: 28 },
+    textOverlay: { enabled: false, comicFrame: false },
+  },
+  {
+    id: 'pico-retro',
+    label: 'PICO-8 Piksel',
+    icon: '👾',
+    engine: 'pixelart',
+    params: { pixelSize: 96, paletteKey: 'pico8', ditherMode: 'bayer', pixelGrid: true },
+    textOverlay: { enabled: false, comicFrame: false },
+  },
+  {
+    id: 'banknote-stamp',
+    label: 'Banknot Pul',
+    icon: '📮',
+    engine: 'postcard',
+    params: { mode: 'engraving', stampMargin: 30, engraveDensity: 5, postmark: true },
+    textOverlay: { enabled: false, comicFrame: false },
+  },
+  {
+    id: 'vhs-corrupt',
+    label: 'VHS Kaset',
+    icon: '📼',
+    engine: 'sensorcorrupt',
+    params: {
+      mode: 'standard',
+      noiseIntensity: 70,
+      chaosLevel: 40,
+      lineJitter: true,
+      bitShift: true,
+      seed: 848484,
+    },
+    textOverlay: {
+      enabled: true,
+      text: 'REC ● 1994',
+      color: '#00ffcc',
+      scale: 0.7,
+      position: 'bottom',
+      comicFrame: false,
+    },
+  },
+];
 
 export const ENGINE_METADATA: readonly EngineMetadata[] = [
   {
@@ -95,6 +187,9 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
           { value: 'gb-pocket', label: 'Game Boy Pocket' },
           { value: 'cga', label: 'CGA Mode 1' },
           { value: 'c64', label: 'Commodore 64' },
+          { value: 'pico8', label: 'PICO-8 (16 Renk)' },
+          { value: 'nes', label: 'NES Klasik' },
+          { value: 'monochrome', label: '1-Bit Monokrom' },
           { value: 'cyberpunk', label: 'Cyberpunk Neon' },
           { value: 'vaporwave', label: 'Vaporwave Sunset' },
         ],
@@ -110,6 +205,7 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
           { value: 'none', label: 'Düz (Dithering Yok)' },
         ],
       },
+      { type: 'checkbox', key: 'pixelGrid', label: 'Piksel Izgarası (LCD Matrisi)' },
     ],
   },
   {
@@ -128,6 +224,7 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
         hint: '💡 Cihazı sallamak şiddeti anlık artırır.',
       },
       { type: 'checkbox', key: 'gyroEffect', label: 'Jiroskop Paralaks Etkisi (Cihazı Eğ)' },
+      { type: 'action', id: 'reroll-glitch', label: '🎲 Farklı Poligon Düzeni' },
     ],
   },
   {
@@ -195,7 +292,9 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
     usesGpu: true,
     fields: [
       { type: 'range', key: 'scanlineGap', label: 'Tarama Çizgileri (Scanlines)', min: 2, max: 6, unit: 'px' },
+      { type: 'range', key: 'curvature', label: 'Tüp Eğriliği (Curvature)', min: 0, max: 60, unit: '%' },
       { type: 'checkbox', key: 'phosphorGlow', label: 'Fosfor Işıması (Bloom)' },
+      { type: 'checkbox', key: 'rgbMask', label: 'RGB Fosfor Izgarası (Aperture Grille)' },
     ],
   },
   {
@@ -229,6 +328,8 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
         options: [
           { value: 'matrix', label: 'Matrix Yeşili' },
           { value: 'amber', label: 'Amber CRT' },
+          { value: 'cyan', label: 'Terminal Cyan' },
+          { value: 'paper', label: 'Daktilo Kağıdı' },
           { value: 'fullcolor', label: 'Renkli ASCII' },
         ],
       },
@@ -260,6 +361,7 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
       },
       { type: 'range', key: 'wear', label: 'Yazıcı Aşınması', min: 0, max: 100, unit: '%' },
       { type: 'checkbox', key: 'tornEdge', label: 'Tırtıklı Kenarlar' },
+      { type: 'checkbox', key: 'receiptFooter', label: 'Fiş Alt Bilgisi & Barkod' },
     ],
   },
   {
@@ -382,6 +484,7 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
         unit: 'px',
         visibleWhen: { key: 'mode', equals: 'engraving' },
       },
+      { type: 'checkbox', key: 'postmark', label: 'Posta Damgası Mührü' },
     ],
   },
 ];

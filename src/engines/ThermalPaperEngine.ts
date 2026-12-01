@@ -110,9 +110,18 @@ export class ThermalPaperEngine implements IImageEngine<ThermalPaperParams> {
     ctx.fillStyle = dotColor;
     const { dSize, matrixCols, matrixRows, dots } = result;
     for (let gy = 0; gy < matrixRows; gy++) {
-      for (let gx = 0; gx < matrixCols; gx++) {
-        if (dots[gy * matrixCols + gx] === 1) {
-          ctx.fillRect(gx * dSize, gy * dSize, dSize, dSize);
+      const rowOff = gy * matrixCols;
+      const py = gy * dSize;
+      let gx = 0;
+      while (gx < matrixCols) {
+        if (dots[rowOff + gx] === 1) {
+          const runStart = gx;
+          while (gx < matrixCols && dots[rowOff + gx] === 1) {
+            gx++;
+          }
+          ctx.fillRect(runStart * dSize, py, (gx - runStart) * dSize, dSize);
+        } else {
+          gx++;
         }
       }
     }
@@ -128,6 +137,42 @@ export class ThermalPaperEngine implements IImageEngine<ThermalPaperParams> {
         const streakW = Math.max(1, Math.round((1 + rng() * 2.5) * scale));
         ctx.fillRect(streakX, 0, streakW, h);
       }
+    }
+
+    if (params.receiptFooter && h >= Math.round(90 * scale)) {
+      const footerH = Math.max(44, Math.round(68 * scale));
+      const fy = h - footerH - Math.round(10 * scale);
+      ctx.save();
+      ctx.fillStyle = bgColor;
+      ctx.globalAlpha = 0.92;
+      ctx.fillRect(0, fy, w, footerH + Math.round(10 * scale));
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = dotColor;
+
+      const padX = Math.max(8, Math.round(18 * scale));
+      ctx.font = `bold ${Math.max(9, Math.round(13 * scale))}px "Courier New", Courier, monospace`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'left';
+      ctx.fillText('ANOMALIES LAB // TERMAL FIS #0042', padX, fy + Math.round(6 * scale));
+      ctx.textAlign = 'right';
+      ctx.fillText(`${w}x${h}`, w - padX, fy + Math.round(6 * scale));
+
+      // POS Barkod şeridi
+      const barTop = fy + Math.round(26 * scale);
+      const barH = Math.max(14, Math.round(24 * scale));
+      const barAreaW = Math.min(w - padX * 2, Math.round(260 * scale));
+      let bx = Math.round((w - barAreaW) * 0.5);
+      const barEnd = bx + barAreaW;
+      const barRng = createSeededRng(4207 + w + h);
+      while (bx < barEnd) {
+        const bw = Math.max(1, Math.round((1 + barRng() * 3) * scale));
+        const gap = Math.max(1, Math.round((1 + barRng() * 2.5) * scale));
+        if (bx + bw <= barEnd) {
+          ctx.fillRect(bx, barTop, bw, barH);
+        }
+        bx += bw + gap;
+      }
+      ctx.restore();
     }
 
     if (params.tornEdge) {

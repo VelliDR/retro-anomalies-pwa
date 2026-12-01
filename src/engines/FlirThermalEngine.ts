@@ -42,7 +42,8 @@ void main() {
     return;
   }
   float lum = dot(px.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 mapped = texture(uLut, vec2(clamp(lum, 0.0, 1.0), 0.5)).rgb;
+  float lutU = (clamp(lum, 0.0, 1.0) * 255.0 + 0.5) / 256.0;
+  vec3 mapped = texture(uLut, vec2(lutU, 0.5)).rgb;
   fragColor = vec4(mapped, px.a);
 }
 `;

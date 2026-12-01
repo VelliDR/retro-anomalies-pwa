@@ -97,7 +97,7 @@ export class GlitchEngine implements IImageEngine<GlitchParams> {
     const gyroX = params.gyroEffect ? context.tilt.tiltX * 36 * scale : 0;
     const gyroY = params.gyroEffect ? context.tilt.tiltY * 24 * scale : 0;
 
-    const rng = createSeededRng(2099 + params.intensity * 131);
+    const rng = createSeededRng((params.seed ?? 2099) + params.intensity * 131);
 
     const outputCanvas = canvasPool.getCanvas('glitch_output', w, h);
     const ctx = canvasPool.getContext2D(outputCanvas);

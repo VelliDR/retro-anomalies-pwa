@@ -16,7 +16,12 @@ type BlockType =
   | 'snow'
   | 'tnt'
   | 'oak_planks'
-  | 'terracotta';
+  | 'terracotta'
+  | 'obsidian'
+  | 'netherrack'
+  | 'gold_block'
+  | 'emerald_block'
+  | 'lapis_block';
 
 interface CellColor {
   r: number;
@@ -36,6 +41,11 @@ const MATCHABLE_BLOCKS: readonly BlockType[] = [
   'tnt',
   'oak_planks',
   'terracotta',
+  'obsidian',
+  'netherrack',
+  'gold_block',
+  'emerald_block',
+  'lapis_block',
 ];
 
 export class MinecraftEngine implements IImageEngine<MinecraftParams> {
@@ -172,6 +182,55 @@ export class MinecraftEngine implements IImageEngine<MinecraftParams> {
       for (let y = 0; y < 16; y++) {
         for (let x = 0; x < 16; x++) {
           ctx.fillStyle = `rgb(${noise(178, 16)},${noise(124, 14)},${noise(104, 14)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    createTex('obsidian', (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const speck = rng() > 0.85 ? 28 : 0;
+          ctx.fillStyle = `rgb(${noise(24 + speck, 10)},${noise(16 + speck * 0.4, 8)},${noise(38 + speck * 1.4, 14)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    createTex('netherrack', (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          ctx.fillStyle = `rgb(${noise(120, 28)},${noise(48, 18)},${noise(48, 18)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    createTex('gold_block', (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const border = x === 0 || y === 0 || x === 15 || y === 15 ? -26 : 0;
+          ctx.fillStyle = `rgb(${noise(244 + border, 14)},${noise(204 + border, 16)},${noise(48 + border, 14)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    createTex('emerald_block', (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const frame = x === 1 || y === 1 || x === 14 || y === 14 ? 26 : 0;
+          ctx.fillStyle = `rgb(${noise(34 + frame, 14)},${noise(202 + frame * 0.5, 22)},${noise(92 + frame, 18)})`;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    createTex('lapis_block', (ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const vein = rng() > 0.86 ? 42 : 0;
+          ctx.fillStyle = `rgb(${noise(26 + vein * 0.5, 12)},${noise(66 + vein * 0.8, 18)},${noise(164 + vein, 24)})`;
           ctx.fillRect(x, y, 1, 1);
         }
       }

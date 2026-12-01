@@ -26,12 +26,12 @@ export function processSensorCorruptPixels(
     }
 
     for (let b = 0; b < numBlocks; b++) {
-      const blockH = Math.max(1, Math.floor((random() * 20 + 6) * scaleFactor));
+      const blockH = Math.min(h, Math.max(1, Math.floor((random() * 20 + 6) * scaleFactor)));
       const srcY = Math.floor(random() * Math.max(1, h - blockH));
       const destY = Math.floor(random() * Math.max(1, h - blockH));
       const shiftX = Math.floor((random() - 0.5) * w * 0.3 * chaosLevel);
 
-      const blockLen = w * blockH * 4;
+      const blockLen = Math.min(w * blockH * 4, data.length - srcY * w * 4);
       const srcStart = srcY * w * 4;
       blockBuffer.set(data.subarray(srcStart, srcStart + blockLen));
 

@@ -52,6 +52,46 @@ const PALETTES: Record<PixelPaletteKey, readonly RGB[]> = {
     [0, 136, 255],
     [187, 187, 187],
   ],
+  pico8: [
+    [0, 0, 0],
+    [29, 43, 83],
+    [126, 37, 83],
+    [0, 135, 81],
+    [171, 82, 54],
+    [95, 87, 79],
+    [194, 195, 199],
+    [255, 241, 232],
+    [255, 0, 77],
+    [255, 163, 0],
+    [255, 236, 39],
+    [0, 228, 54],
+    [41, 173, 255],
+    [131, 118, 156],
+    [255, 119, 168],
+    [255, 204, 170],
+  ],
+  nes: [
+    [0, 0, 0],
+    [252, 252, 252],
+    [188, 188, 188],
+    [124, 124, 124],
+    [168, 16, 0],
+    [228, 92, 16],
+    [248, 184, 0],
+    [0, 168, 0],
+    [0, 168, 68],
+    [0, 232, 216],
+    [0, 120, 248],
+    [0, 0, 188],
+    [148, 0, 132],
+    [248, 120, 248],
+    [248, 216, 176],
+    [80, 48, 0],
+  ],
+  monochrome: [
+    [18, 20, 24],
+    [238, 242, 234],
+  ],
   cyberpunk: [
     [10, 10, 18],
     [255, 0, 127],
@@ -227,7 +267,8 @@ export class PixelArtEngine implements IImageEngine<PixelArtParams> {
   private compositeGrid(
     w: number,
     h: number,
-    result: PixelArtGridResult
+    result: PixelArtGridResult,
+    pixelGrid: boolean
   ): HTMLCanvasElement {
     const smallCanvas = canvasPool.getCanvas('pixel_small', result.smallW, result.smallH);
     const smallCtx = canvasPool.getContext2D(smallCanvas);
@@ -239,6 +280,30 @@ export class PixelArtEngine implements IImageEngine<PixelArtParams> {
     const outCtx = canvasPool.getContext2D(outputCanvas);
     outCtx.imageSmoothingEnabled = false;
     outCtx.drawImage(smallCanvas, 0, 0, result.smallW, result.smallH, 0, 0, w, h);
+
+    if (pixelGrid) {
+      const cellW = w / result.smallW;
+      const cellH = h / result.smallH;
+      if (cellW >= 4 && cellH >= 4) {
+        outCtx.save();
+        outCtx.globalCompositeOperation = 'source-atop';
+        outCtx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+        outCtx.lineWidth = 1;
+        outCtx.beginPath();
+        for (let gx = 1; gx < result.smallW; gx++) {
+          const x = Math.round(gx * cellW) + 0.5;
+          outCtx.moveTo(x, 0);
+          outCtx.lineTo(x, h);
+        }
+        for (let gy = 1; gy < result.smallH; gy++) {
+          const y = Math.round(gy * cellH) + 0.5;
+          outCtx.moveTo(0, y);
+          outCtx.lineTo(w, y);
+        }
+        outCtx.stroke();
+        outCtx.restore();
+      }
+    }
 
     return outputCanvas;
   }
@@ -253,7 +318,7 @@ export class PixelArtEngine implements IImageEngine<PixelArtParams> {
     const srcCtx = canvasPool.getContext2D(sourceCanvas);
     const srcPixels = srcCtx.getImageData(0, 0, w, h).data;
     const result = processPixelArtGrid(srcPixels, w, h, params, context.referenceScale);
-    return this.compositeGrid(w, h, result);
+    return this.compositeGrid(w, h, result, Boolean(params.pixelGrid));
   }
 
   async renderAsync(
@@ -279,6 +344,6 @@ export class PixelArtEngine implements IImageEngine<PixelArtParams> {
       err.name = 'AbortError';
       throw err;
     }
-    return this.compositeGrid(w, h, result);
+    return this.compositeGrid(w, h, result, Boolean(params.pixelGrid));
   }
 }

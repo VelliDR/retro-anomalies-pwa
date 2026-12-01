@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Çevrimdışı Retro & Glitch Medya Laboratuvarı. Fotoğrafları tamamen tarayıcı üzerinde piksel sanatı, Van Gogh impasto, CRT TV, ASCII ve glitch efektleriyle dönüştürün.">
     <title>Anomalies // Retro Media Lab</title>
 
     <!-- PWA & Mobil Temalandırma -->
@@ -17,9 +18,9 @@
 <body>
 
     <header class="app-header">
-        <div>
+        <div class="header-brand">
             <div class="logo">
-                <span class="badge">v2.08</span>
+                <span class="badge">v2.10</span>
                 <h1>Koca Bir Saçmalık</h1>
             </div>
             <p class="subtitle">Hitorie - One Me Two Heart</p>
@@ -39,64 +40,92 @@
             <div
                 id="drop-zone"
                 class="canvas-wrapper"
-                role="button"
-                tabindex="0"
-                aria-label="Fotoğraf yüklemek için dokunun, Enter tuşuna basın veya sürükleyip bırakın"
             >
                 <div class="canvas-stage" id="canvasStage">
                     <canvas id="mainCanvas"></canvas>
                     <canvas id="compareCanvas" class="compare-before-canvas" hidden aria-hidden="true"></canvas>
                     <div id="compareDivider" class="compare-divider" hidden aria-hidden="true">
+                        <span class="compare-label compare-label-before">ÖNCE</span>
                         <span class="compare-handle">⇄</span>
+                        <span class="compare-label compare-label-after">SONRA</span>
                     </div>
                 </div>
+                <div id="canvasLoadingBadge" class="canvas-loading-badge" hidden aria-live="polite">
+                    <span class="spinner" aria-hidden="true"></span> İşleniyor...
+                </div>
                 <div id="placeholder" class="upload-placeholder">
-                    <div class="icon" aria-hidden="true">📷</div>
-                    <p>Fotoğraf Yüklemek İçin Dokunun veya Sürükleyin</p>
-                    <small>JPG, PNG, WEBP, HEIC desteklenir (Tüm işlemler yereldir)</small>
+                    <button
+                        type="button"
+                        id="btnPlaceholderUpload"
+                        class="upload-trigger"
+                        aria-label="Fotoğraf yüklemek için tıklayın veya dosya sürükleyip bırakın"
+                    >
+                        <span class="icon" aria-hidden="true">📷</span>
+                        <span class="upload-title">Fotoğraf Yüklemek İçin Dokunun, Sürükleyin veya Yapıştırın</span>
+                        <small>JPG, PNG, WEBP, HEIC desteklenir • Tüm işlemler cihazınızda kalır</small>
+                    </button>
+                    <div class="sample-divider">veya hazır örnek görselle hemen deneyin:</div>
+                    <div id="sampleBar" class="sample-bar"></div>
                 </div>
             </div>
             <input type="file" id="fileInput" accept="image/*,.heic,.heif" hidden>
 
             <div class="viewport-tools" id="viewportTools" hidden>
-                <button
-                    type="button"
-                    id="btnCompareToggle"
-                    class="btn-chip"
-                    aria-pressed="false"
-                >🌗 Önce / Sonra</button>
-                <input
-                    type="range"
-                    id="compareRange"
-                    class="compare-range"
-                    min="0"
-                    max="100"
-                    value="50"
-                    hidden
-                    aria-label="Önce ve sonra karşılaştırma konumu"
-                >
-                <span id="comparePercentLabel" class="compare-pct" hidden>%50</span>
+                <div class="viewport-tools-row">
+                    <button
+                        type="button"
+                        id="btnCompareToggle"
+                        class="btn-chip"
+                        aria-pressed="false"
+                    >🌗 Önce / Sonra</button>
+                    <button
+                        type="button"
+                        id="btnPeekOriginal"
+                        class="btn-chip"
+                        title="Orijinal görseli görmek için basılı tutun"
+                    >👁️ Orijinal</button>
+                    <span id="viewportMeta" class="viewport-meta" aria-live="polite"></span>
+                </div>
+                <div class="compare-slider-row">
+                    <input
+                        type="range"
+                        id="compareRange"
+                        class="compare-range"
+                        min="0"
+                        max="100"
+                        value="50"
+                        hidden
+                        aria-label="Önce ve sonra karşılaştırma konumu"
+                    >
+                    <span id="comparePercentLabel" class="compare-pct" hidden>%50</span>
+                </div>
             </div>
         </section>
 
         <!-- KONTROL VE PARAMETRE PANELERİ -->
         <section class="controls-section">
+            <!-- HAZIR TARİFLER -->
+            <div class="preset-selector-wrapper">
+                <span class="section-label" id="presetSectionLabel">HAZIR TARİFLER</span>
+                <div class="preset-scroll-bar" id="presetBar" role="group" aria-labelledby="presetSectionLabel"></div>
+            </div>
+
             <!-- MOTOR SEÇİM BARI -->
             <div class="engine-selector-wrapper">
                 <span class="section-label" id="engineSectionLabel">EFEKT MOTORU</span>
                 <div class="engine-scroll-bar" id="engineBar" role="group" aria-labelledby="engineSectionLabel">
                     <button type="button" class="engine-btn active" data-engine="pixelart" aria-pressed="true">👾 Pixel Art</button>
-                    <button type="button" class="engine-btn" data-engine="glitch" aria-pressed="false">🌀 Spider Glitch</button>
+                    <button type="button" class="engine-btn" data-engine="glitch" data-gpu="true" aria-pressed="false">🌀 Spider Glitch</button>
                     <button type="button" class="engine-btn" data-engine="sensorcorrupt" aria-pressed="false">🔌 Sensor Corrupt</button>
                     <button type="button" class="engine-btn" data-engine="textglitch" aria-pressed="false">🔤 Glitch Tipografi</button>
-                    <button type="button" class="engine-btn" data-engine="crttv" aria-pressed="false">📺 CRT TV</button>
-                    <button type="button" class="engine-btn" data-engine="ascii" aria-pressed="false">💻 ASCII Matrix</button>
+                    <button type="button" class="engine-btn" data-engine="crttv" data-gpu="true" aria-pressed="false">📺 CRT TV</button>
+                    <button type="button" class="engine-btn" data-engine="ascii" data-gpu="true" aria-pressed="false">💻 ASCII Matrix</button>
                     <button type="button" class="engine-btn" data-engine="thermalpaper" aria-pressed="false">🧾 Market Fişi</button>
-                    <button type="button" class="engine-btn" data-engine="flir" aria-pressed="false">🌡️ Termal Görüş</button>
-                    <button type="button" class="engine-btn" data-engine="cmyk" aria-pressed="false">🖨️ CMYK Matbaa</button>
-                    <button type="button" class="engine-btn" data-engine="fanzine" aria-pressed="false">📄 Kötü Fotokopi</button>
+                    <button type="button" class="engine-btn" data-engine="flir" data-gpu="true" aria-pressed="false">🌡️ Termal Görüş</button>
+                    <button type="button" class="engine-btn" data-engine="cmyk" data-gpu="true" aria-pressed="false">🖨️ CMYK Matbaa</button>
+                    <button type="button" class="engine-btn" data-engine="fanzine" data-gpu="true" aria-pressed="false">📄 Kötü Fotokopi</button>
                     <button type="button" class="engine-btn" data-engine="colorclash" aria-pressed="false">📼 Color Clash</button>
-                    <button type="button" class="engine-btn" data-engine="vangogh" aria-pressed="false">🎨 Van Gogh</button>
+                    <button type="button" class="engine-btn" data-engine="vangogh" data-gpu="true" aria-pressed="false">🎨 Van Gogh</button>
                     <button type="button" class="engine-btn" data-engine="minecraft" aria-pressed="false">🎮 Minecraft</button>
                     <button type="button" class="engine-btn" data-engine="postcard" aria-pressed="false">📮 Kartpostal / Pul</button>
                 </div>
@@ -104,12 +133,17 @@
 
             <!-- DİNAMİK PARAMETRE KARTI -->
             <div class="params-card" id="paramsContainer">
-                <p class="empty-state">İşlem yapmak için bir fotoğraf yükleyin.</p>
+                <p class="empty-state">İşlem yapmak için bir fotoğraf yükleyin veya örnek seçin.</p>
             </div>
+        </section>
 
-            <!-- ESNEK DIŞA AKTARMA AYARLARI -->
+        <!-- ESNEK DIŞA AKTARMA VE EYLEM ALANI -->
+        <section class="export-section">
             <div class="export-card" id="exportOptionsCard" hidden>
-                <span class="section-label">DIŞA AKTARMA SEÇENEKLERİ</span>
+                <div class="export-card-header">
+                    <span class="section-label">DIŞA AKTARMA SEÇENEKLERİ</span>
+                    <span id="exportOutputDims" class="export-dims-badge"></span>
+                </div>
                 <div class="export-grid">
                     <div class="export-field">
                         <label for="exportFormat">Format</label>
@@ -138,7 +172,9 @@
             <div class="action-bar">
                 <button type="button" id="btnUpload" class="btn btn-secondary">📁 Fotoğraf Seç</button>
                 <button type="button" id="btnDownload" class="btn btn-primary" disabled>💾 Dışa Aktar</button>
+                <button type="button" id="btnCopyClipboard" class="btn btn-secondary" hidden disabled>📋 Kopyala</button>
                 <button type="button" id="btnShare" class="btn btn-secondary" hidden disabled>📤 Paylaş</button>
+                <button type="button" id="btnExportWebM" class="btn btn-secondary" hidden disabled title="2.4 saniyelik hareketli retro WebM döngüsü kaydet">🎬 WebM</button>
             </div>
             <div id="statusToast" class="status-toast" role="status" aria-live="polite" hidden></div>
         </section>

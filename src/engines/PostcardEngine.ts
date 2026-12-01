@@ -96,7 +96,8 @@ export class PostcardEngine implements IImageEngine<PostcardParams> {
     sourceH: number,
     imgCanvas: HTMLCanvasElement,
     margin: number,
-    scaleFactor: number
+    scaleFactor: number,
+    postmark: boolean
   ): HTMLCanvasElement {
     const w = sourceW + margin * 2;
     const h = sourceH + margin * 2;
@@ -139,6 +140,45 @@ export class PostcardEngine implements IImageEngine<PostcardParams> {
     ctx.lineWidth = Math.max(1, Math.round(1 * scaleFactor));
     ctx.strokeRect(margin, margin, sourceW, sourceH);
 
+    if (postmark && Math.min(sourceW, sourceH) >= 80) {
+      const pmRadius = Math.max(22, Math.min(sourceW, sourceH) * 0.16);
+      const pmX = margin + sourceW - pmRadius * 1.15;
+      const pmY = margin + pmRadius * 1.15;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(22, 26, 34, 0.62)';
+      ctx.fillStyle = 'rgba(22, 26, 34, 0.62)';
+      ctx.lineWidth = Math.max(1.2, 1.8 * scaleFactor);
+
+      ctx.beginPath();
+      ctx.arc(pmX, pmY, pmRadius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(pmX, pmY, pmRadius * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.max(7, Math.round(pmRadius * 0.24))}px monospace`;
+      ctx.fillText('ANOMALIES', pmX, pmY - pmRadius * 0.22);
+      ctx.fillText('POST LAB', pmX, pmY + pmRadius * 0.22);
+
+      // Dalgalı posta damgası çizgileri
+      for (let k = -1; k <= 1; k++) {
+        const wy = pmY + k * pmRadius * 0.34;
+        ctx.beginPath();
+        for (let t = 0; t <= 12; t++) {
+          const lx = pmX - pmRadius * 2.1 + (t / 12) * pmRadius * 1.1;
+          const ly = wy + Math.sin(t * 0.9) * pmRadius * 0.08;
+          if (t === 0) ctx.moveTo(lx, ly);
+          else ctx.lineTo(lx, ly);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     return outCanvas;
   }
 
@@ -153,12 +193,37 @@ export class PostcardEngine implements IImageEngine<PostcardParams> {
     imgCtx.lineCap = 'round';
     imgCtx.strokeStyle = '#1b263b';
 
-    for (let i = 0; i < segments.length; i += 5) {
-      imgCtx.lineWidth = segments[i + 4] ?? 1;
+    if (segments.length === 0) return;
+
+    // Çizgi kalınlıklarını 8 ayrık kovada toplayarak Canvas2D stroke sayısını azalt
+    const bucketCount = 8;
+    let maxW = 0;
+    for (let i = 4; i < segments.length; i += 5) {
+      const lw = segments[i] ?? 1;
+      if (lw > maxW) maxW = lw;
+    }
+    const minW = 0.5;
+    const span = Math.max(0.1, maxW - minW);
+
+    for (let b = 0; b < bucketCount; b++) {
+      const lo = minW + (b / bucketCount) * span;
+      const hi = b === bucketCount - 1 ? Infinity : minW + ((b + 1) / bucketCount) * span;
+      const midW = minW + ((b + 0.5) / bucketCount) * span;
+      let hasAny = false;
+
       imgCtx.beginPath();
-      imgCtx.moveTo(segments[i] ?? 0, segments[i + 1] ?? 0);
-      imgCtx.lineTo(segments[i + 2] ?? 0, segments[i + 3] ?? 0);
-      imgCtx.stroke();
+      for (let i = 0; i < segments.length; i += 5) {
+        const lw = segments[i + 4] ?? 1;
+        if (lw >= lo && lw < hi) {
+          imgCtx.moveTo(segments[i] ?? 0, segments[i + 1] ?? 0);
+          imgCtx.lineTo(segments[i + 2] ?? 0, segments[i + 3] ?? 0);
+          hasAny = true;
+        }
+      }
+      if (hasAny) {
+        imgCtx.lineWidth = midW;
+        imgCtx.stroke();
+      }
     }
   }
 
@@ -192,7 +257,14 @@ export class PostcardEngine implements IImageEngine<PostcardParams> {
       imgCtx.putImageData(imgData, 0, 0);
     }
 
-    return this.drawStampFrameAndComposite(sw, sh, imgCanvas, margin, scaleFactor);
+    return this.drawStampFrameAndComposite(
+      sw,
+      sh,
+      imgCanvas,
+      margin,
+      scaleFactor,
+      Boolean(params.postmark)
+    );
   }
 
   async renderAsync(
@@ -225,7 +297,14 @@ export class PostcardEngine implements IImageEngine<PostcardParams> {
       const imgCanvas = canvasPool.getCanvas('postcard_img', sw, sh);
       const imgCtx = canvasPool.getContext2D(imgCanvas);
       this.drawEngravingSegments(imgCtx, sw, sh, segments);
-      return this.drawStampFrameAndComposite(sw, sh, imgCanvas, margin, scaleFactor);
+      return this.drawStampFrameAndComposite(
+        sw,
+        sh,
+        imgCanvas,
+        margin,
+        scaleFactor,
+        Boolean(params.postmark)
+      );
     }
 
     const imgData = srcCtx.getImageData(0, 0, sw, sh);
@@ -239,6 +318,13 @@ export class PostcardEngine implements IImageEngine<PostcardParams> {
     const imgCtx = canvasPool.getContext2D(imgCanvas);
     imgData.data.set(noisyPixels);
     imgCtx.putImageData(imgData, 0, 0);
-    return this.drawStampFrameAndComposite(sw, sh, imgCanvas, margin, scaleFactor);
+    return this.drawStampFrameAndComposite(
+      sw,
+      sh,
+      imgCanvas,
+      margin,
+      scaleFactor,
+      Boolean(params.postmark)
+    );
   }
 }

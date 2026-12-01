@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import {
+  createDefaultEngineParams,
+  ENGINE_METADATA,
+  ENGINE_METADATA_MAP,
+  STUDIO_PRESETS,
+} from '../src/app/EngineRegistry.ts';
 import { downsampleAreaAverage } from '../src/core/ImageResampler.ts';
 import {
   solveSpectrumBlock,
@@ -209,5 +215,83 @@ describe('Worker-Ready Engine Kernels', () => {
     processSensorCorruptPixels(a, w, h, params, 0.25);
     processSensorCorruptPixels(b, w, h, params, 1.0);
     expect(a).toEqual(b);
+  });
+
+  it('safely clamps block height in chaos mode on tiny images without losing alpha', () => {
+    const w = 16;
+    const h = 10;
+    const pixels = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      pixels[i * 4] = (i * 13) % 255;
+      pixels[i * 4 + 1] = 100;
+      pixels[i * 4 + 2] = 200;
+      pixels[i * 4 + 3] = 255;
+    }
+
+    processSensorCorruptPixels(
+      pixels,
+      w,
+      h,
+      {
+        mode: 'chaos',
+        noiseIntensity: 100,
+        chaosLevel: 100,
+        lineJitter: true,
+        bitShift: true,
+        seed: 999,
+      },
+      2.0
+    );
+
+    for (let i = 3; i < pixels.length; i += 4) {
+      expect(pixels[i]).toBe(255);
+    }
+  });
+
+  it('supports new PixelArt palettes including monochrome and pico8', () => {
+    const w = 32;
+    const h = 32;
+    const pixels = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      pixels[i * 4] = i % 2 === 0 ? 10 : 245;
+      pixels[i * 4 + 1] = i % 2 === 0 ? 10 : 245;
+      pixels[i * 4 + 2] = i % 2 === 0 ? 10 : 245;
+      pixels[i * 4 + 3] = 255;
+    }
+
+    const mono = processPixelArtGrid(
+      pixels,
+      w,
+      h,
+      { paletteKey: 'monochrome', pixelSize: 32, ditherMode: 'none' },
+      1.0
+    );
+    const unique = new Set<string>();
+    for (let i = 0; i < mono.pixels.length; i += 4) {
+      unique.add(`${mono.pixels[i]},${mono.pixels[i + 1]},${mono.pixels[i + 2]}`);
+    }
+    expect(unique.size).toBeLessThanOrEqual(2);
+
+    const pico = processPixelArtGrid(
+      pixels,
+      w,
+      h,
+      { paletteKey: 'pico8', pixelSize: 32, ditherMode: 'bayer' },
+      1.0
+    );
+    expect(pico.smallW).toBe(32);
+    expect(pico.smallH).toBe(32);
+  });
+
+  it('keeps EngineRegistry metadata and STUDIO_PRESETS internally consistent', () => {
+    expect(ENGINE_METADATA.length).toBe(14);
+    for (const meta of ENGINE_METADATA) {
+      expect(ENGINE_METADATA_MAP[meta.id]).toBe(meta);
+      const defaults = createDefaultEngineParams(meta.id);
+      expect(defaults).toBeTruthy();
+    }
+    for (const preset of STUDIO_PRESETS) {
+      expect(ENGINE_METADATA_MAP[preset.engine]).toBeDefined();
+    }
   });
 });

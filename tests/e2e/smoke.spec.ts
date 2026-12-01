@@ -74,8 +74,10 @@ test('processes all engines, maintains WebGL2/CPU orientation & alpha parity, an
     if (res.status() >= 400) failedRequests.push(`${res.status()} ${res.url()}`);
   });
 
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await expect(page).toHaveTitle(/Anomalies/);
+  await expect(page.locator('#btnPlaceholderUpload')).toBeVisible();
 
   const gpuBadge = page.locator('#gpuStatusBadge');
   await expect(gpuBadge).toBeVisible();
@@ -187,6 +189,87 @@ test('processes all engines, maintains WebGL2/CPU orientation & alpha parity, an
   await page.click('#btnDownload');
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toContain('anomalies_postcard_');
+
+  // Hazır tarifler (Presets), parametre sıfırlama ve Basılı-Tut Orijinal kontrolü
+  await page.click('.preset-btn[data-preset="arcade-crt"]');
+  await expect(page.locator('.engine-btn[data-engine="crttv"]')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(page.locator('#input-rgbMask')).toBeChecked();
+  await expect(page.locator('#input-curvature')).toHaveValue('28');
+  await expect(page.locator('#viewportMeta')).toContainText('160×120');
+
+  // Tüp eğriliği ve RGB maskesi açıkken CPU/GPU alfa & yönelim doğrulaması
+  await page.waitForTimeout(120);
+  const crtCurvedGpu = await sampleMainCanvas(page);
+  expect(crtCurvedGpu.minAlpha).toBeGreaterThanOrEqual(250);
+  expect(crtCurvedGpu.topLum).toBeGreaterThan(crtCurvedGpu.botLum);
+
+  await gpuBadge.click();
+  await page.waitForTimeout(120);
+  const crtCurvedCpu = await sampleMainCanvas(page);
+  expect(crtCurvedCpu.minAlpha).toBeGreaterThanOrEqual(250);
+  expect(crtCurvedCpu.topLum).toBeGreaterThan(crtCurvedCpu.botLum);
+  await gpuBadge.click();
+
+  await page.click('#btnResetEngineParams');
+  await expect(page.locator('#input-rgbMask')).not.toBeChecked();
+  await expect(page.locator('#input-curvature')).toHaveValue('0');
+
+  // Karşılaştırma kapalıyken Basılı-Tut Orijinal davranışı
+  await compareBtn.click(); // karşılaştırmayı kapat
+  await expect(page.locator('#compareCanvas')).toBeHidden();
+  await page.locator('#btnPeekOriginal').dispatchEvent('pointerdown');
+  await expect(page.locator('#compareCanvas')).toBeVisible();
+  await page.locator('#btnPeekOriginal').dispatchEvent('pointerup');
+  await expect(page.locator('#compareCanvas')).toBeHidden();
+
+  const desktopOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(desktopOverflow).toBe(false);
+
+  expect(failedRequests).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+});
+
+test('loads built-in offline sample image and preserves zero horizontal overflow on mobile', async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const failedRequests: string[] = [];
+
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+  page.on('response', (res) => {
+    if (res.status() >= 400) failedRequests.push(`${res.status()} ${res.url()}`);
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+
+  await page.click('.sample-btn[data-sample="synthwave"]');
+  await expect(page.locator('#btnDownload')).toBeEnabled();
+  await expect(page.locator('#exportOutputDims')).toHaveText('Çıktı: 1200×900 px');
+  await expect(page.locator('#viewportMeta')).toContainText('1200×900');
+
+  await page.selectOption('#exportMaxDim', '2048');
+  await expect(page.locator('#exportOutputDims')).toHaveText('Çıktı: 1200×900 px');
+
+  const hasOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(hasOverflow).toBe(false);
+
+  const desktopOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth
+  );
+  expect(desktopOverflow).toBe(false);
 
   expect(failedRequests).toEqual([]);
   expect(consoleErrors).toEqual([]);

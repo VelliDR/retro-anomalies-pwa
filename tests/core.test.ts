@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { oklabToRgb, redmeanDistanceSq, rgbToOklab } from '../src/core/ColorSpace.ts';
 import { createSeededRng, PerlinNoise2D } from '../src/core/Noise.ts';
+import { renderSampleImagePixels, SAMPLE_IMAGES } from '../src/core/SampleImages.ts';
 import { buildFlirLut } from '../src/engines/FlirThermalEngine.ts';
 
 describe('ColorSpace', () => {
@@ -69,5 +70,31 @@ describe('FlirThermalEngine Ironbow LUT', () => {
     expect(g).toBeLessThanOrEqual(30);
     expect(b).toBeGreaterThan(50);
     expect(b).toBeLessThan(180);
+  });
+});
+
+describe('ColorSpace LUT & SampleImages', () => {
+  it('handles fractional RGB inputs consistently near integer LUT entries', () => {
+    const intLab = rgbToOklab(128, 64, 200);
+    const floatLab = rgbToOklab(128.001, 64.001, 199.999);
+    expect(Math.abs(intLab.L - floatLab.L)).toBeLessThan(0.001);
+    expect(Math.abs(intLab.a - floatLab.a)).toBeLessThan(0.001);
+    expect(Math.abs(intLab.b - floatLab.b)).toBeLessThan(0.001);
+  });
+
+  it('generates opaque non-flat RGBA buffers for all offline sample images', () => {
+    for (const sample of SAMPLE_IMAGES) {
+      const pixels = renderSampleImagePixels(sample.id, 160, 120);
+      expect(pixels.length).toBe(160 * 120 * 4);
+      let minAlpha = 255;
+      const colors = new Set<number>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        const a = pixels[i + 3] ?? 0;
+        if (a < minAlpha) minAlpha = a;
+        colors.add(((pixels[i] ?? 0) << 16) | ((pixels[i + 1] ?? 0) << 8) | (pixels[i + 2] ?? 0));
+      }
+      expect(minAlpha).toBe(255);
+      expect(colors.size).toBeGreaterThan(20);
+    }
   });
 });

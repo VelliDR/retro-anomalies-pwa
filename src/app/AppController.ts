@@ -2,6 +2,11 @@ import { MotionController } from '../controllers/MotionController.ts';
 import { canvasPool } from '../core/CanvasPool.ts';
 import { clamp } from '../core/ColorSpace.ts';
 import { ImageLoader } from '../core/ImageLoader.ts';
+import {
+  createSampleImageCanvas,
+  SAMPLE_IMAGES,
+  type SampleImageId,
+} from '../core/SampleImages.ts';
 import type {
   EngineId,
   EngineParamsMap,
@@ -10,12 +15,17 @@ import type {
   TiltState,
 } from '../core/types.ts';
 import { webgl2Pipeline } from '../core/WebGL2Pipeline.ts';
+import { ExportEngine } from '../engines/ExportEngine.ts';
 import { TextOverlayEngine } from '../engines/TextOverlayEngine.ts';
 import {
+  createDefaultEngineParams,
   createDefaultParams,
   createDefaultTextOverlay,
   createEngines,
+  ENGINE_METADATA_MAP,
+  STUDIO_PRESETS,
   type EngineCollection,
+  type StudioPreset,
 } from './EngineRegistry.ts';
 import { renderParamControls } from './ParamControls.ts';
 
@@ -31,14 +41,19 @@ export class AppController {
   private readonly mainCanvas = document.getElementById('mainCanvas') as HTMLCanvasElement | null;
   private readonly ctx = this.mainCanvas?.getContext('2d') ?? null;
   private readonly canvasStage = document.getElementById('canvasStage');
+  private readonly canvasLoadingBadge = document.getElementById('canvasLoadingBadge');
   private readonly compareCanvas = document.getElementById(
     'compareCanvas'
   ) as HTMLCanvasElement | null;
   private readonly compareCtx = this.compareCanvas?.getContext('2d') ?? null;
   private readonly compareDivider = document.getElementById('compareDivider');
   private readonly viewportTools = document.getElementById('viewportTools');
+  private readonly viewportMeta = document.getElementById('viewportMeta');
   private readonly btnCompareToggle = document.getElementById(
     'btnCompareToggle'
+  ) as HTMLButtonElement | null;
+  private readonly btnPeekOriginal = document.getElementById(
+    'btnPeekOriginal'
   ) as HTMLButtonElement | null;
   private readonly compareRange = document.getElementById(
     'compareRange'
@@ -48,6 +63,11 @@ export class AppController {
   private readonly dropZone = document.getElementById('drop-zone');
   private readonly fileInput = document.getElementById('fileInput') as HTMLInputElement | null;
   private readonly placeholder = document.getElementById('placeholder');
+  private readonly btnPlaceholderUpload = document.getElementById(
+    'btnPlaceholderUpload'
+  ) as HTMLButtonElement | null;
+  private readonly sampleBar = document.getElementById('sampleBar');
+  private readonly presetBar = document.getElementById('presetBar');
   private readonly paramsContainer = document.getElementById('paramsContainer');
   private readonly engineBar = document.getElementById('engineBar');
   private readonly exportOptionsCard = document.getElementById('exportOptionsCard');
@@ -57,6 +77,7 @@ export class AppController {
   private readonly exportMaxDim = document.getElementById(
     'exportMaxDim'
   ) as HTMLSelectElement | null;
+  private readonly exportOutputDims = document.getElementById('exportOutputDims');
   private readonly exportQuality = document.getElementById(
     'exportQuality'
   ) as HTMLInputElement | null;
@@ -64,7 +85,13 @@ export class AppController {
   private readonly exportQualityVal = document.getElementById('exportQualityVal');
   private readonly btnUpload = document.getElementById('btnUpload') as HTMLButtonElement | null;
   private readonly btnDownload = document.getElementById('btnDownload') as HTMLButtonElement | null;
+  private readonly btnCopyClipboard = document.getElementById(
+    'btnCopyClipboard'
+  ) as HTMLButtonElement | null;
   private readonly btnShare = document.getElementById('btnShare') as HTMLButtonElement | null;
+  private readonly btnExportWebM = document.getElementById(
+    'btnExportWebM'
+  ) as HTMLButtonElement | null;
   private readonly statusToast = document.getElementById('statusToast');
   private readonly gpuStatusBadge = document.getElementById(
     'gpuStatusBadge'
@@ -92,8 +119,10 @@ export class AppController {
   private shakeTimerId: number | null = null;
   private shakeBaseIntensity: number | null = null;
   private toastTimerId: number | null = null;
+  private loadingBadgeTimerId: number | null = null;
 
   private compareEnabled = false;
+  private isPeekingOriginal = false;
   private compareSplitPct = 50;
   private isDraggingCompare = false;
 
@@ -103,7 +132,9 @@ export class AppController {
       (tilt) => this.handleTilt(tilt)
     );
     this.updateGpuBadge();
-    this.initShareSupport();
+    this.initActionCapabilities();
+    this.initSampleButtons();
+    this.initPresetButtons();
     this.updateExportQualityState();
     this.updateCompareVisuals();
     this.initEventListeners();
@@ -124,13 +155,96 @@ export class AppController {
     }, 4500);
   }
 
-  private initShareSupport(): void {
-    if (!this.btnShare) return;
-    const canWebShare =
-      typeof navigator !== 'undefined' &&
-      typeof navigator.share === 'function' &&
-      typeof navigator.canShare === 'function';
-    this.btnShare.hidden = !canWebShare;
+  private initActionCapabilities(): void {
+    if (this.btnShare) {
+      const canWebShare =
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function';
+      this.btnShare.hidden = !canWebShare;
+    }
+    if (this.btnCopyClipboard) {
+      const canClipboard =
+        typeof navigator !== 'undefined' &&
+        typeof navigator.clipboard?.write === 'function' &&
+        typeof ClipboardItem !== 'undefined';
+      this.btnCopyClipboard.hidden = !canClipboard;
+    }
+    if (this.btnExportWebM) {
+      const canWebM =
+        typeof MediaRecorder !== 'undefined' &&
+        typeof HTMLCanvasElement !== 'undefined' &&
+        typeof HTMLCanvasElement.prototype.captureStream === 'function';
+      this.btnExportWebM.hidden = !canWebM;
+    }
+  }
+
+  private initSampleButtons(): void {
+    if (!this.sampleBar) return;
+    this.sampleBar.replaceChildren();
+    for (const sample of SAMPLE_IMAGES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sample-btn';
+      btn.dataset.sample = sample.id;
+      btn.textContent = `${sample.icon} ${sample.label}`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.loadSampleImage(sample.id);
+      });
+      this.sampleBar.appendChild(btn);
+    }
+  }
+
+  private initPresetButtons(): void {
+    if (!this.presetBar) return;
+    this.presetBar.replaceChildren();
+    for (const preset of STUDIO_PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn';
+      btn.dataset.preset = preset.id;
+      btn.textContent = `${preset.icon} ${preset.label}`;
+      btn.addEventListener('click', () => this.applyPreset(preset));
+      this.presetBar.appendChild(btn);
+    }
+  }
+
+  private setActivePresetButton(activePresetId: string | null): void {
+    this.presetBar?.querySelectorAll('.preset-btn').forEach((btn) => {
+      const el = btn as HTMLElement;
+      const isMatch = activePresetId !== null && el.dataset.preset === activePresetId;
+      el.classList.toggle('active', isMatch);
+    });
+  }
+
+  private selectEngineButton(engineId: EngineId): void {
+    this.engineBar?.querySelectorAll('.engine-btn').forEach((b) => {
+      const el = b as HTMLElement;
+      const isMatch = el.dataset.engine === engineId;
+      el.classList.toggle('active', isMatch);
+      el.setAttribute('aria-pressed', String(isMatch));
+    });
+    this.activeEngine = engineId;
+  }
+
+  private applyPreset(preset: StudioPreset): void {
+    this.selectEngineButton(preset.engine);
+    const defaults = createDefaultEngineParams(preset.engine);
+    Object.assign(this.params[preset.engine], defaults, preset.params);
+
+    const defaultOverlay = createDefaultTextOverlay();
+    Object.assign(this.textOverlayParams, defaultOverlay, preset.textOverlay ?? {});
+
+    this.setActivePresetButton(preset.id);
+    if (this.previewSourceCanvas) {
+      this.renderUIControls();
+      this.render();
+      this.showStatus(`"${preset.label}" tarifi uygulandı.`);
+    } else {
+      this.loadSampleImage('synthwave');
+      this.showStatus(`Örnek görsel üzerine "${preset.label}" tarifi uygulandı.`);
+    }
   }
 
   private updateGpuBadge(): void {
@@ -159,6 +273,28 @@ export class AppController {
     }
   }
 
+  private computeTargetExportDims(fullSource: HTMLCanvasElement): { width: number; height: number } {
+    const fw = fullSource.width;
+    const fh = fullSource.height;
+    const maxDimLimit = Number(this.exportMaxDim?.value ?? 0);
+    if (!maxDimLimit || maxDimLimit <= 0) return { width: fw, height: fh };
+
+    const currentMax = Math.max(fw, fh);
+    if (currentMax <= maxDimLimit) return { width: fw, height: fh };
+
+    const scale = maxDimLimit / currentMax;
+    return {
+      width: Math.max(1, Math.round(fw * scale)),
+      height: Math.max(1, Math.round(fh * scale)),
+    };
+  }
+
+  private updateExportOutputDimsLabel(): void {
+    if (!this.exportOutputDims || !this.fullSourceCanvas) return;
+    const { width, height } = this.computeTargetExportDims(this.fullSourceCanvas);
+    this.exportOutputDims.textContent = `Çıktı: ${width}×${height} px`;
+  }
+
   private updateExportQualityState(): void {
     const format = (this.exportFormat?.value as ExportMimeType | undefined) ?? 'image/png';
     const isLossy = format !== 'image/png';
@@ -174,33 +310,40 @@ export class AppController {
   }
 
   private updateCompareVisuals(): void {
-    const active = this.compareEnabled && Boolean(this.previewSourceCanvas);
+    const hasSource = Boolean(this.previewSourceCanvas);
+    const compareActive = this.compareEnabled && hasSource;
+    const showBefore = (this.compareEnabled || this.isPeekingOriginal) && hasSource;
+    const splitPct = this.isPeekingOriginal ? 100 : this.compareSplitPct;
+
     if (this.canvasStage) {
-      this.canvasStage.style.setProperty('--split-pct', `${this.compareSplitPct}%`);
+      this.canvasStage.style.setProperty('--split-pct', `${splitPct}%`);
     }
     if (this.btnCompareToggle) {
-      this.btnCompareToggle.classList.toggle('active', active);
-      this.btnCompareToggle.setAttribute('aria-pressed', String(active));
+      this.btnCompareToggle.classList.toggle('active', compareActive);
+      this.btnCompareToggle.setAttribute('aria-pressed', String(compareActive));
+    }
+    if (this.btnPeekOriginal) {
+      this.btnPeekOriginal.classList.toggle('active', this.isPeekingOriginal && hasSource);
     }
     if (this.compareCanvas) {
-      this.compareCanvas.hidden = !active;
+      this.compareCanvas.hidden = !showBefore;
     }
     if (this.compareDivider) {
-      this.compareDivider.hidden = !active;
+      this.compareDivider.hidden = !compareActive || this.isPeekingOriginal;
     }
     if (this.compareRange) {
-      this.compareRange.hidden = !active;
+      this.compareRange.hidden = !compareActive;
       this.compareRange.value = String(this.compareSplitPct);
     }
     if (this.comparePercentLabel) {
-      this.comparePercentLabel.hidden = !active;
+      this.comparePercentLabel.hidden = !compareActive;
       this.comparePercentLabel.textContent = `%${Math.round(this.compareSplitPct)}`;
     }
   }
 
   private syncCompareCanvas(): void {
     if (
-      !this.compareEnabled ||
+      (!this.compareEnabled && !this.isPeekingOriginal) ||
       !this.previewSourceCanvas ||
       !this.mainCanvas ||
       !this.compareCanvas ||
@@ -237,6 +380,24 @@ export class AppController {
     this.updateCompareVisuals();
   }
 
+  private describeBackend(engineId: EngineId, w: number, h: number): string {
+    const meta = ENGINE_METADATA_MAP[engineId];
+    if (meta.usesGpu) {
+      const asciiCustomCpu = engineId === 'ascii' && this.params.ascii.charSetKey === 'custom';
+      if (!asciiCustomCpu && this.preferGpu && webgl2Pipeline.canProcess(w, h)) {
+        return 'WebGL2';
+      }
+      if (engineId === 'vangogh' && typeof Worker !== 'undefined') {
+        return 'Worker+CPU';
+      }
+      return 'CPU';
+    }
+    if (engineId !== 'textglitch' && typeof Worker !== 'undefined') {
+      return 'Worker';
+    }
+    return 'CPU';
+  }
+
   private initEventListeners(): void {
     this.gpuStatusBadge?.addEventListener('click', () => {
       if (!webgl2Pipeline.getCapabilities().available) return;
@@ -250,16 +411,17 @@ export class AppController {
       this.fileInput?.click();
     });
 
+    this.btnPlaceholderUpload?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      void this.motion.init();
+      this.fileInput?.click();
+    });
+
     if (this.dropZone) {
-      this.dropZone.addEventListener('click', () => {
+      this.dropZone.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button')) return;
         if (!this.previewSourceCanvas) {
-          void this.motion.init();
-          this.fileInput?.click();
-        }
-      });
-      this.dropZone.addEventListener('keydown', (e) => {
-        if (!this.previewSourceCanvas && (e.key === 'Enter' || e.key === ' ')) {
-          e.preventDefault();
           void this.motion.init();
           this.fileInput?.click();
         }
@@ -282,12 +444,42 @@ export class AppController {
       });
       this.dropZone.addEventListener('drop', (e) => {
         e.preventDefault();
+        e.stopPropagation();
         this.dragDepth = 0;
         this.dropZone?.classList.remove('drag-over');
         const file = e.dataTransfer?.files[0];
         if (file) void this.handleFile(file);
       });
     }
+
+    // Sayfa geneli sürükle-bırak ve pano yapıştırma (Ctrl+V) desteği
+    document.addEventListener('dragover', (e) => {
+      e.preventDefault();
+    });
+    document.addEventListener('drop', (e) => {
+      e.preventDefault();
+      this.dragDepth = 0;
+      this.dropZone?.classList.remove('drag-over');
+      const file = e.dataTransfer?.files[0];
+      if (file && (file.type.startsWith('image/') || /\.(heic|heif)$/i.test(file.name))) {
+        void this.handleFile(file);
+      }
+    });
+    document.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            e.preventDefault();
+            void this.handleFile(blob);
+            this.showStatus('Panodan görsel yapıştırıldı.');
+            return;
+          }
+        }
+      }
+    });
 
     this.fileInput?.addEventListener('change', () => {
       const file = this.fileInput?.files?.[0];
@@ -303,14 +495,8 @@ export class AppController {
       const engineAttr = btn.dataset.engine as EngineId | undefined;
       if (!engineAttr || !(engineAttr in this.engines)) return;
 
-      this.engineBar?.querySelectorAll('.engine-btn').forEach((b) => {
-        b.classList.remove('active');
-        b.setAttribute('aria-pressed', 'false');
-      });
-      btn.classList.add('active');
-      btn.setAttribute('aria-pressed', 'true');
-
-      this.activeEngine = engineAttr;
+      this.setActivePresetButton(null);
+      this.selectEngineButton(engineAttr);
       this.renderUIControls();
       this.render();
     });
@@ -322,9 +508,45 @@ export class AppController {
       this.updateCompareVisuals();
     });
 
+    if (this.btnPeekOriginal) {
+      const startPeek = () => {
+        if (!this.previewSourceCanvas) return;
+        this.isPeekingOriginal = true;
+        this.syncCompareCanvas();
+        this.updateCompareVisuals();
+      };
+      const endPeek = () => {
+        if (!this.isPeekingOriginal) return;
+        this.isPeekingOriginal = false;
+        this.updateCompareVisuals();
+      };
+      this.btnPeekOriginal.addEventListener('pointerdown', startPeek);
+      this.btnPeekOriginal.addEventListener('pointerup', endPeek);
+      this.btnPeekOriginal.addEventListener('pointercancel', endPeek);
+      this.btnPeekOriginal.addEventListener('pointerleave', endPeek);
+      this.btnPeekOriginal.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          startPeek();
+        }
+      });
+      this.btnPeekOriginal.addEventListener('keyup', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          endPeek();
+        }
+      });
+      this.btnPeekOriginal.addEventListener('blur', endPeek);
+    }
+
     this.compareRange?.addEventListener('input', () => {
       if (!this.compareRange) return;
       this.compareSplitPct = clamp(Number(this.compareRange.value), 0, 100);
+      this.updateCompareVisuals();
+    });
+
+    this.compareDivider?.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      this.compareSplitPct = 50;
       this.updateCompareVisuals();
     });
 
@@ -345,10 +567,13 @@ export class AppController {
     this.canvasStage?.addEventListener('pointercancel', stopDrag);
 
     this.exportFormat?.addEventListener('change', () => this.updateExportQualityState());
+    this.exportMaxDim?.addEventListener('change', () => this.updateExportOutputDimsLabel());
     this.exportQuality?.addEventListener('input', () => this.updateExportQualityState());
 
     this.btnDownload?.addEventListener('click', () => this.exportHighResResult('download'));
+    this.btnCopyClipboard?.addEventListener('click', () => this.exportHighResResult('clipboard'));
     this.btnShare?.addEventListener('click', () => this.exportHighResResult('share'));
+    this.btnExportWebM?.addEventListener('click', () => this.exportAnimatedWebM());
   }
 
   private handleShake(): void {
@@ -390,6 +615,41 @@ export class AppController {
     }
   }
 
+  private resetAbortAndPool(): void {
+    this.activeRenderController?.abort();
+    ++this.renderSequence;
+    this.queuedPreviewRender = false;
+    this.fullSourceCanvas = null;
+    this.previewSourceCanvas = null;
+    canvasPool.releaseAll();
+  }
+
+  private onImageReady(fullCanvas: HTMLCanvasElement, previewCanvas: HTMLCanvasElement): void {
+    this.fullSourceCanvas = fullCanvas;
+    this.previewSourceCanvas = previewCanvas;
+
+    if (this.placeholder) this.placeholder.style.display = 'none';
+    if (this.viewportTools) this.viewportTools.hidden = false;
+    if (this.exportOptionsCard) this.exportOptionsCard.hidden = false;
+    if (this.btnDownload) this.btnDownload.disabled = false;
+    if (this.btnCopyClipboard) this.btnCopyClipboard.disabled = false;
+    if (this.btnShare) this.btnShare.disabled = false;
+    if (this.btnExportWebM) this.btnExportWebM.disabled = false;
+
+    this.updateExportOutputDimsLabel();
+    this.updateCompareVisuals();
+    void this.motion.init();
+
+    this.renderUIControls();
+    this.render();
+  }
+
+  loadSampleImage(id: SampleImageId): void {
+    const sampleCanvas = createSampleImageCanvas(id, 1200, 900);
+    const res = ImageLoader.loadFromCanvas(sampleCanvas, 1200, () => this.resetAbortAndPool());
+    this.onImageReady(res.fullCanvas, res.previewCanvas);
+  }
+
   async handleFile(file: File): Promise<void> {
     try {
       if (this.btnUpload) {
@@ -397,36 +657,12 @@ export class AppController {
         this.btnUpload.disabled = true;
       }
 
-      const res = await ImageLoader.loadFromFile(file, 1200, () => {
-        this.activeRenderController?.abort();
-        ++this.renderSequence;
-        this.queuedPreviewRender = false;
-        this.fullSourceCanvas = null;
-        this.previewSourceCanvas = null;
-        canvasPool.releaseAll();
-      });
-      this.fullSourceCanvas = res.fullCanvas;
-      this.previewSourceCanvas = res.previewCanvas;
-
+      const res = await ImageLoader.loadFromFile(file, 1200, () => this.resetAbortAndPool());
       if (this.btnUpload) {
         this.btnUpload.textContent = '📁 Fotoğraf Seç';
         this.btnUpload.disabled = false;
       }
-      if (this.placeholder) this.placeholder.style.display = 'none';
-      if (this.dropZone) {
-        this.dropZone.removeAttribute('role');
-        this.dropZone.removeAttribute('tabindex');
-      }
-      if (this.viewportTools) this.viewportTools.hidden = false;
-      if (this.exportOptionsCard) this.exportOptionsCard.hidden = false;
-      if (this.btnDownload) this.btnDownload.disabled = false;
-      if (this.btnShare) this.btnShare.disabled = false;
-
-      this.updateCompareVisuals();
-      void this.motion.init();
-
-      this.renderUIControls();
-      this.render();
+      this.onImageReady(res.fullCanvas, res.previewCanvas);
     } catch (err) {
       if (this.btnUpload) {
         this.btnUpload.textContent = '📁 Fotoğraf Seç';
@@ -477,6 +713,7 @@ export class AppController {
         this.textOverlay.renderOnomatopoeia(resultCanvas, textOverlayParams.text, {
           color: textOverlayParams.color,
           scale: textOverlayParams.scale,
+          position: textOverlayParams.position,
         });
       }
     }
@@ -534,6 +771,14 @@ export class AppController {
       this.isRenderingPreview = false;
       return;
     }
+    const startMs = performance.now();
+    if (this.loadingBadgeTimerId !== null) window.clearTimeout(this.loadingBadgeTimerId);
+    this.loadingBadgeTimerId = window.setTimeout(() => {
+      if (this.canvasLoadingBadge && !signal.aborted) {
+        this.canvasLoadingBadge.hidden = false;
+      }
+    }, 120);
+
     try {
       const resultCanvas = await this.executeEngineAsync(engineId, sourceCanvas, signal);
       if (signal.aborted || seq !== this.renderSequence) return;
@@ -541,11 +786,24 @@ export class AppController {
       this.mainCanvas.height = resultCanvas.height;
       this.ctx.drawImage(resultCanvas, 0, 0);
       this.syncCompareCanvas();
+
+      if (this.viewportMeta) {
+        const elapsedMs = Math.max(1, Math.round(performance.now() - startMs));
+        const backend = this.describeBackend(engineId, sourceCanvas.width, sourceCanvas.height);
+        this.viewportMeta.textContent = `${resultCanvas.width}×${resultCanvas.height} • ${backend} • ${elapsedMs} ms`;
+      }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       console.error('Render hatası:', err);
       this.showStatus('Önizleme oluşturulurken bir hata oluştu.', true);
     } finally {
+      if (this.loadingBadgeTimerId !== null) {
+        window.clearTimeout(this.loadingBadgeTimerId);
+        this.loadingBadgeTimerId = null;
+      }
+      if (this.canvasLoadingBadge) {
+        this.canvasLoadingBadge.hidden = true;
+      }
       this.isRenderingPreview = false;
       this.activePreviewPromise = null;
       if (this.queuedPreviewRender && !this.isExporting && this.previewSourceCanvas) {
@@ -556,19 +814,13 @@ export class AppController {
   }
 
   private resolveExportSource(fullSource: HTMLCanvasElement): HTMLCanvasElement {
-    const maxDimLimit = Number(this.exportMaxDim?.value ?? 0);
-    if (!maxDimLimit || maxDimLimit <= 0) return fullSource;
+    const { width: tw, height: th } = this.computeTargetExportDims(fullSource);
+    if (tw === fullSource.width && th === fullSource.height) return fullSource;
 
-    const fw = fullSource.width;
-    const fh = fullSource.height;
-    const currentMax = Math.max(fw, fh);
-    if (currentMax <= maxDimLimit) return fullSource;
-
-    const scale = maxDimLimit / currentMax;
-    const tw = Math.max(1, Math.round(fw * scale));
-    const th = Math.max(1, Math.round(fh * scale));
-    const scaledCanvas = canvasPool.getCanvas('export_scaled_src', tw, th);
-    const sCtx = canvasPool.getContext2D(scaledCanvas);
+    const scaledCanvas = canvasPool.getCanvas('export_scaled_src', tw, th, {
+      willReadFrequently: true,
+    });
+    const sCtx = canvasPool.getContext2D(scaledCanvas, { willReadFrequently: true });
     sCtx.imageSmoothingEnabled = true;
     sCtx.imageSmoothingQuality = 'high';
     sCtx.drawImage(fullSource, 0, 0, tw, th);
@@ -606,7 +858,27 @@ export class AppController {
     });
   }
 
-  private exportHighResResult(mode: 'download' | 'share'): void {
+  private setExportButtonsBusy(busy: boolean, activeBtn?: HTMLButtonElement | null): void {
+    const controls = [this.btnDownload, this.btnCopyClipboard, this.btnShare, this.btnExportWebM];
+    for (const btn of controls) {
+      if (!btn) continue;
+      if (busy) {
+        btn.dataset.prevText = btn.textContent ?? '';
+        btn.disabled = true;
+      } else {
+        if (btn.dataset.prevText !== undefined) {
+          btn.textContent = btn.dataset.prevText;
+          delete btn.dataset.prevText;
+        }
+        btn.disabled = !this.fullSourceCanvas;
+      }
+    }
+    if (busy && activeBtn) {
+      activeBtn.textContent = '⚙️ İşleniyor...';
+    }
+  }
+
+  private exportHighResResult(mode: 'download' | 'share' | 'clipboard'): void {
     if (this.isExporting || !this.fullSourceCanvas || !this.btnDownload) return;
     this.isExporting = true;
 
@@ -617,15 +889,19 @@ export class AppController {
     const tiltSnapshot = { ...this.currentTilt };
     const preferGpuSnapshot = this.preferGpu;
 
-    const activeBtn = mode === 'share' && this.btnShare ? this.btnShare : this.btnDownload;
-    const oldDownloadText = this.btnDownload.textContent ?? '💾 Dışa Aktar';
-    const oldShareText = this.btnShare?.textContent ?? '📤 Paylaş';
+    const activeBtn =
+      mode === 'share' && this.btnShare
+        ? this.btnShare
+        : mode === 'clipboard' && this.btnCopyClipboard
+        ? this.btnCopyClipboard
+        : this.btnDownload;
 
-    this.btnDownload.disabled = true;
-    if (this.btnShare) this.btnShare.disabled = true;
-    activeBtn.textContent = '⚙️ İşleniyor...';
+    this.setExportButtonsBusy(true, activeBtn);
 
-    const mimeType = (this.exportFormat?.value as ExportMimeType | undefined) ?? 'image/png';
+    const mimeType =
+      mode === 'clipboard'
+        ? 'image/png'
+        : ((this.exportFormat?.value as ExportMimeType | undefined) ?? 'image/png');
     const quality = clamp(Number(this.exportQuality?.value ?? 92) / 100, 0.5, 1.0);
 
     window.setTimeout(() => {
@@ -649,6 +925,12 @@ export class AppController {
 
           if (!blob) {
             this.showStatus('Görsel oluşturulamadı, bellek yetersiz olabilir.', true);
+            return;
+          }
+
+          if (mode === 'clipboard' && navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            this.showStatus(`Panoya kopyalandı (${highResCanvas.width}×${highResCanvas.height})`);
             return;
           }
 
@@ -684,14 +966,7 @@ export class AppController {
           // Yüksek çözünürlüklü geçici canvas'ları bellekten temizle (mobil Safari koruması)
           canvasPool.releaseExcept(['loader_full', 'loader_preview']);
           this.isExporting = false;
-          if (this.btnDownload) {
-            this.btnDownload.textContent = oldDownloadText;
-            this.btnDownload.disabled = false;
-          }
-          if (this.btnShare) {
-            this.btnShare.textContent = oldShareText;
-            this.btnShare.disabled = false;
-          }
+          this.setExportButtonsBusy(false);
           if (this.queuedPreviewRender && this.previewSourceCanvas) {
             this.queuedPreviewRender = false;
             this.render();
@@ -701,13 +976,109 @@ export class AppController {
     }, 30);
   }
 
+  private exportAnimatedWebM(): void {
+    if (this.isExporting || !this.previewSourceCanvas) return;
+    this.isExporting = true;
+    const previewSource = this.previewSourceCanvas;
+    const engineId = this.activeEngine;
+    const paramsSnapshot = structuredClone(this.params[engineId]);
+    const overlaySnapshot = structuredClone(this.textOverlayParams);
+    const preferGpuSnapshot = this.preferGpu;
+
+    this.setExportButtonsBusy(true, this.btnExportWebM);
+    if (this.btnExportWebM) this.btnExportWebM.textContent = '🎬 Kaydediliyor...';
+
+    void (async () => {
+      try {
+        this.activeRenderController?.abort();
+        ++this.renderSequence;
+        this.queuedPreviewRender = false;
+        if (this.activePreviewPromise) {
+          await this.activePreviewPromise.catch(() => undefined);
+        }
+
+        const baseRendered = await this.executeEngineAsync(engineId, previewSource, undefined, {
+          params: paramsSnapshot,
+          textOverlay: overlaySnapshot,
+          preferGpu: preferGpuSnapshot,
+        });
+
+        const maxRecDim = 960;
+        const bw = baseRendered.width;
+        const bh = baseRendered.height;
+        const recScale = Math.max(bw, bh) > maxRecDim ? maxRecDim / Math.max(bw, bh) : 1;
+        const rw = Math.max(1, Math.round(bw * recScale));
+        const rh = Math.max(1, Math.round(bh * recScale));
+
+        const recordCanvas = canvasPool.getCanvas('export_webm_canvas', rw, rh);
+        const recCtx = canvasPool.getContext2D(recordCanvas);
+
+        const baseCopy = canvasPool.getCanvas('export_webm_base', rw, rh);
+        const baseCopyCtx = canvasPool.getContext2D(baseCopy);
+        baseCopyCtx.drawImage(baseRendered, 0, 0, rw, rh);
+
+        const blobUrl = await ExportEngine.recordWebM(
+          recordCanvas,
+          (t) => {
+            recCtx.fillStyle = '#0b0f17';
+            recCtx.fillRect(0, 0, rw, rh);
+            const jitterX =
+              engineId === 'glitch' || engineId === 'sensorcorrupt'
+                ? Math.sin(t * 28) * 3
+                : 0;
+            recCtx.drawImage(baseCopy, jitterX, 0, rw, rh);
+
+            // Canlı CRT tarama bandı & glitch dilim animasyonu
+            const barY = ((t * 0.45) % 1) * rh;
+            const grad = recCtx.createLinearGradient(0, barY - 24, 0, barY + 24);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.09)');
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            recCtx.fillStyle = grad;
+            recCtx.fillRect(0, barY - 24, rw, 48);
+
+            if (Math.sin(t * 19) > 0.72) {
+              const sy = Math.floor(((Math.sin(t * 47) * 0.5 + 0.5) * (rh - 16)));
+              const sh = 6 + Math.floor((Math.cos(t * 31) * 0.5 + 0.5) * 14);
+              const sxOffset = Math.round(Math.sin(t * 63) * 10);
+              recCtx.drawImage(baseCopy, 0, sy, rw, sh, sxOffset, sy, rw, sh);
+            }
+          },
+          2400,
+          24
+        );
+
+        const fileName = `anomalies_${engineId}_loop_${rw}x${rh}_${Date.now()}.webm`;
+        const link = document.createElement('a');
+        link.download = fileName;
+        link.href = blobUrl;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        this.showStatus(`WebM klip kaydedildi (${rw}×${rh})`);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.showStatus(`Video kaydı sırasında hata: ${message}`, true);
+      } finally {
+        canvasPool.releaseExcept(['loader_full', 'loader_preview']);
+        this.isExporting = false;
+        this.setExportButtonsBusy(false);
+        if (this.queuedPreviewRender && this.previewSourceCanvas) {
+          this.queuedPreviewRender = false;
+          this.render();
+        }
+      }
+    })();
+  }
+
   private renderUIControls(): void {
     if (!this.paramsContainer) return;
 
     if (!this.previewSourceCanvas) {
       const empty = document.createElement('p');
       empty.className = 'empty-state';
-      empty.textContent = 'İşlem yapmak için bir fotoğraf yükleyin.';
+      empty.textContent = 'İşlem yapmak için bir fotoğraf yükleyin veya örnek seçin.';
       this.paramsContainer.replaceChildren(empty);
       return;
     }
@@ -720,6 +1091,7 @@ export class AppController {
       this.textOverlayParams,
       {
         onParamChange: () => {
+          this.setActivePresetButton(null);
           if (this.activeEngine === 'glitch') {
             if (this.shakeTimerId !== null) {
               window.clearTimeout(this.shakeTimerId);
@@ -733,10 +1105,22 @@ export class AppController {
           this.render();
         },
         onAction: (actionId) => {
+          this.setActivePresetButton(null);
           if (actionId === 'reroll-seed' && this.activeEngine === 'sensorcorrupt') {
             this.params.sensorcorrupt.seed = Math.floor(Math.random() * 999999);
             this.render();
+          } else if (actionId === 'reroll-glitch' && this.activeEngine === 'glitch') {
+            this.params.glitch.seed = Math.floor(Math.random() * 999999);
+            this.render();
           }
+        },
+        onResetEngine: () => {
+          this.setActivePresetButton(null);
+          const fresh = createDefaultEngineParams(this.activeEngine);
+          Object.assign(this.params[this.activeEngine], fresh);
+          this.renderUIControls();
+          this.render();
+          this.showStatus(`${ENGINE_METADATA_MAP[this.activeEngine].label} varsayılana sıfırlandı.`);
         },
       }
     );

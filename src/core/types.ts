@@ -19,6 +19,9 @@ export type PixelPaletteKey =
   | 'gb-pocket'
   | 'cga'
   | 'c64'
+  | 'pico8'
+  | 'nes'
+  | 'monochrome'
   | 'cyberpunk'
   | 'vaporwave';
 
@@ -28,6 +31,7 @@ export interface PixelArtParams {
   pixelSize: number;
   paletteKey: PixelPaletteKey;
   ditherMode: PixelDitherMode;
+  pixelGrid?: boolean;
 }
 
 export interface ThermalPaperParams {
@@ -35,11 +39,12 @@ export interface ThermalPaperParams {
   wear: number;
   tornEdge: boolean;
   ditherMode: 'atkinson' | 'bayer';
+  receiptFooter?: boolean;
 }
 
 export interface AsciiMatrixParams {
   charSetKey: 'density' | 'binary' | 'hex' | 'custom';
-  colorMode: 'matrix' | 'amber' | 'fullcolor';
+  colorMode: 'matrix' | 'amber' | 'cyan' | 'paper' | 'fullcolor';
   fontSize: number;
   customText: string;
 }
@@ -47,6 +52,8 @@ export interface AsciiMatrixParams {
 export interface CrtTvParams {
   scanlineGap: number;
   phosphorGlow: boolean;
+  rgbMask?: boolean;
+  curvature?: number;
 }
 
 export interface FlirThermalParams {
@@ -70,6 +77,7 @@ export interface ColorClashParams {
 export interface GlitchParams {
   intensity: number;
   gyroEffect: boolean;
+  seed?: number;
 }
 
 export interface TextGlitchParams {
@@ -96,6 +104,7 @@ export interface PostcardParams {
   mode: 'halftone_paper' | 'engraving';
   stampMargin: number;
   engraveDensity: number;
+  postmark?: boolean;
 }
 
 export interface SensorCorruptParams {
@@ -107,11 +116,14 @@ export interface SensorCorruptParams {
   seed: number;
 }
 
+export type TextOverlayPosition = 'top' | 'center' | 'bottom';
+
 export interface TextOverlayParams {
   enabled: boolean;
   text: string;
   color: string;
   scale: number;
+  position?: TextOverlayPosition;
   comicFrame: boolean;
 }
 

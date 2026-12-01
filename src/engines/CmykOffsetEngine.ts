@@ -166,6 +166,7 @@ export class CmykOffsetEngine implements IImageEngine<CmykOffsetParams> {
 
     for (const ch of channels) {
       ctx.fillStyle = ch.color;
+      ctx.beginPath();
       const cosA = Math.cos(ch.angle);
       const sinA = Math.sin(ch.angle);
 
@@ -194,12 +195,13 @@ export class CmykOffsetEngine implements IImageEngine<CmykOffsetParams> {
           else if (ch.type === 'y') ink = k === 1 ? 0 : (1 - b - k) / (1 - k);
 
           if (ink > 0.03) {
-            ctx.beginPath();
-            ctx.arc(px, py, Math.sqrt(ink) * maxRadius, 0, Math.PI * 2);
-            ctx.fill();
+            const radius = Math.sqrt(ink) * maxRadius;
+            ctx.moveTo(px + radius, py);
+            ctx.arc(px, py, radius, 0, Math.PI * 2);
           }
         }
       }
+      ctx.fill();
     }
 
     ctx.globalCompositeOperation = 'source-over';

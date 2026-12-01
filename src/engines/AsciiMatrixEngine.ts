@@ -17,7 +17,7 @@ uniform sampler2D uAtlas;
 uniform vec2 uResolution;
 uniform vec2 uCellSize;
 uniform float uCharCount;
-uniform int uColorMode; // 0 = matrix, 1 = amber, 2 = color
+uniform int uColorMode; // 0 = matrix, 1 = amber, 2 = cyan, 3 = paper, 4 = fullcolor
 
 in vec2 vUv;
 out vec4 fragColor;
@@ -31,14 +31,21 @@ void main() {
   vec2 sampleUv = centerPx / uResolution;
   vec4 src = texture(uTex, sampleUv);
 
-  vec3 bg = vec3(4.0, 8.0, 4.0) / 255.0;
+  vec3 bg = uColorMode == 3
+    ? vec3(244.0, 241.0, 234.0) / 255.0
+    : uColorMode == 2
+    ? vec3(4.0, 8.0, 14.0) / 255.0
+    : vec3(4.0, 8.0, 4.0) / 255.0;
+
   if (src.a < 0.1) {
     fragColor = vec4(bg, 1.0);
     return;
   }
 
   float lum = dot(src.rgb, vec3(0.299, 0.587, 0.114));
-  float charIdx = clamp(floor(lum * uCharCount), 0.0, uCharCount - 1.0);
+  float charIdx = uColorMode == 3
+    ? clamp(floor((1.0 - lum) * uCharCount), 0.0, uCharCount - 1.0)
+    : clamp(floor(lum * uCharCount), 0.0, uCharCount - 1.0);
   vec2 atlasUv = vec2((charIdx + localUv.x) / uCharCount, localUv.y);
   float glyphAlpha = texture(uAtlas, atlasUv).a;
 
@@ -52,6 +59,14 @@ void main() {
     float green = (lum * 180.0) / 255.0;
     float blue = lum > 0.85 ? ((lum - 0.85) * 6.0 * 150.0) / 255.0 : 0.0;
     fg = vec3(red, green, blue);
+  } else if (uColorMode == 2) {
+    float blue = (90.0 + lum * 165.0) / 255.0;
+    float green = (40.0 + lum * 205.0) / 255.0;
+    float red = lum > 0.78 ? ((lum - 0.78) * 4.5 * 195.0) / 255.0 : 0.0;
+    fg = vec3(red, green, blue);
+  } else if (uColorMode == 3) {
+    float ink = (18.0 + lum * 80.0) / 255.0;
+    fg = vec3(ink, ink + 2.0 / 255.0, ink + 6.0 / 255.0);
   } else {
     fg = src.rgb;
   }
@@ -166,7 +181,7 @@ export class AsciiMatrixEngine implements IImageEngine<AsciiMatrixParams> {
     const gl = webgl2Pipeline.getContext();
     if (!gl) return false;
 
-    const program = webgl2Pipeline.compileQuadProgram('ascii_v2', ASCII_FS);
+    const program = webgl2Pipeline.compileQuadProgram('ascii_v3', ASCII_FS);
     if (!program) return false;
 
     const srcTex = webgl2Pipeline.uploadCanvasTexture(sourceCanvas, true);
@@ -190,10 +205,17 @@ export class AsciiMatrixEngine implements IImageEngine<AsciiMatrixParams> {
       gl.uniform2f(gl.getUniformLocation(program, 'uResolution'), w, h);
       gl.uniform2f(gl.getUniformLocation(program, 'uCellSize'), cellW, cellH);
       gl.uniform1f(gl.getUniformLocation(program, 'uCharCount'), charCount);
-      gl.uniform1i(
-        gl.getUniformLocation(program, 'uColorMode'),
-        colorMode === 'matrix' ? 0 : colorMode === 'amber' ? 1 : 2
-      );
+      const modeCode =
+        colorMode === 'matrix'
+          ? 0
+          : colorMode === 'amber'
+          ? 1
+          : colorMode === 'cyan'
+          ? 2
+          : colorMode === 'paper'
+          ? 3
+          : 4;
+      gl.uniform1i(gl.getUniformLocation(program, 'uColorMode'), modeCode);
 
       webgl2Pipeline.drawQuad(program, w, h, true, null);
       return webgl2Pipeline.copyToCanvas(outputCanvas);
@@ -217,7 +239,8 @@ export class AsciiMatrixEngine implements IImageEngine<AsciiMatrixParams> {
     const ctx = canvasPool.getContext2D(outputCanvas);
     const srcCtx = canvasPool.getContext2D(sourceCanvas);
 
-    ctx.fillStyle = '#040804';
+    ctx.fillStyle =
+      colorMode === 'paper' ? '#f4f1ea' : colorMode === 'cyan' ? '#04080e' : '#040804';
     ctx.fillRect(0, 0, w, h);
 
     const imgData = srcCtx.getImageData(0, 0, w, h);
@@ -246,7 +269,8 @@ export class AsciiMatrixEngine implements IImageEngine<AsciiMatrixParams> {
 
         let charToDraw: string;
         if (isPreset) {
-          const charIdx = Math.min(chars.length - 1, Math.floor(lum * chars.length));
+          const densityLum = colorMode === 'paper' ? 1 - lum : lum;
+          const charIdx = Math.min(chars.length - 1, Math.floor(densityLum * chars.length));
           charToDraw = chars[charIdx] ?? ' ';
         } else {
           charToDraw = chars[customCharIdx % chars.length] ?? ' ';
@@ -262,6 +286,14 @@ export class AsciiMatrixEngine implements IImageEngine<AsciiMatrixParams> {
           const green = Math.floor(lum * 180);
           const blue = lum > 0.85 ? Math.floor((lum - 0.85) * 6 * 150) : 0;
           ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+        } else if (colorMode === 'cyan') {
+          const blue = Math.floor(90 + lum * 165);
+          const green = Math.floor(40 + lum * 205);
+          const red = lum > 0.78 ? Math.floor((lum - 0.78) * 4.5 * 195) : 0;
+          ctx.fillStyle = `rgb(${red}, ${green}, ${blue})`;
+        } else if (colorMode === 'paper') {
+          const ink = Math.floor(18 + lum * 80);
+          ctx.fillStyle = `rgb(${ink}, ${ink + 2}, ${ink + 6})`;
         } else {
           ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
         }

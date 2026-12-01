@@ -1,9 +1,15 @@
-import type { EngineId, ParamFieldSchema, TextOverlayParams } from '../core/types.ts';
+import type {
+  EngineId,
+  ParamFieldSchema,
+  TextOverlayParams,
+  TextOverlayPosition,
+} from '../core/types.ts';
 import { ENGINE_METADATA_MAP } from './EngineRegistry.ts';
 
 export interface ParamControlsCallbacks {
   onParamChange: () => void;
   onAction: (actionId: string) => void;
+  onResetEngine: () => void;
 }
 
 export function renderParamControls(
@@ -15,6 +21,33 @@ export function renderParamControls(
 ): void {
   container.replaceChildren();
   const meta = ENGINE_METADATA_MAP[engineId];
+
+  const header = document.createElement('div');
+  header.className = 'params-header';
+
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'params-title-wrap';
+  const title = document.createElement('span');
+  title.className = 'params-title';
+  title.textContent = `${meta.icon} ${meta.label}`;
+  titleWrap.appendChild(title);
+
+  const backendTag = document.createElement('span');
+  backendTag.className = `backend-pill ${meta.usesGpu ? 'gpu' : 'worker'}`;
+  backendTag.textContent = meta.usesGpu ? 'GPU' : 'Worker';
+  titleWrap.appendChild(backendTag);
+
+  const resetBtn = document.createElement('button');
+  resetBtn.type = 'button';
+  resetBtn.id = 'btnResetEngineParams';
+  resetBtn.className = 'btn-reset-params';
+  resetBtn.textContent = '↺ Sıfırla';
+  resetBtn.title = 'Bu motorun parametrelerini varsayılana sıfırla';
+  resetBtn.addEventListener('click', () => callbacks.onResetEngine());
+
+  header.append(titleWrap, resetBtn);
+  container.appendChild(header);
+
   const conditionalWrappers: Array<{
     el: HTMLElement;
     key: string;
@@ -286,13 +319,40 @@ function createTextOverlaySection(
   });
   colorGroup.append(colorLabel, colorInput);
 
+  const posGroup = document.createElement('div');
+  posGroup.className = 'param-group';
+  posGroup.style.marginTop = '8px';
+  const posLabel = document.createElement('label');
+  posLabel.htmlFor = 'input-textOverlay-position';
+  posLabel.textContent = 'Konum';
+  const posSelect = document.createElement('select');
+  posSelect.id = 'input-textOverlay-position';
+  const posOptions: Array<{ value: TextOverlayPosition; label: string }> = [
+    { value: 'top', label: 'Üst (Klasik)' },
+    { value: 'center', label: 'Merkez' },
+    { value: 'bottom', label: 'Alt' },
+  ];
+  const currentPos = textOverlay.position ?? 'top';
+  for (const opt of posOptions) {
+    const optionEl = document.createElement('option');
+    optionEl.value = opt.value;
+    optionEl.textContent = opt.label;
+    if (opt.value === currentPos) optionEl.selected = true;
+    posSelect.appendChild(optionEl);
+  }
+  posSelect.addEventListener('change', () => {
+    textOverlay.position = posSelect.value as TextOverlayPosition;
+    onParamChange();
+  });
+  posGroup.append(posLabel, posSelect);
+
   enableInput.addEventListener('change', () => {
     textOverlay.enabled = enableInput.checked;
     subControls.style.display = textOverlay.enabled ? 'block' : 'none';
     onParamChange();
   });
 
-  subControls.append(textGroup, scaleGroup, colorGroup);
+  subControls.append(textGroup, scaleGroup, posGroup, colorGroup);
   section.appendChild(subControls);
   return section;
 }

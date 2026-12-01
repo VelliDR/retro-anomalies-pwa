@@ -82,8 +82,21 @@ export function hslToRgb(hNorm: number, s: number, l: number): RGB {
   return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
 }
 
+const SRGB_TO_LINEAR_LUT = (() => {
+  const lut = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255;
+    lut[i] = x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  }
+  return lut;
+})();
+
 function srgbToLinear(c: number): number {
-  const x = c / 255;
+  const idx = c | 0;
+  if (idx === c && idx >= 0 && idx <= 255) {
+    return SRGB_TO_LINEAR_LUT[idx]!;
+  }
+  const x = clamp(c, 0, 255) / 255;
   return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
 }
 

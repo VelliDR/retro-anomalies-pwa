@@ -78,6 +78,70 @@ async function decodeToDrawable(blob: Blob): Promise<{
 }
 
 export class ImageLoader {
+  private static buildFromDrawable(
+    drawable: CanvasImageSource,
+    srcW: number,
+    srcH: number,
+    previewMaxDim: number,
+    onBeforeAllocate?: () => void
+  ): LoadedImageResult {
+    if (srcW <= 0 || srcH <= 0) {
+      throw new Error('Görsel boyutları geçersiz (0×0).');
+    }
+
+    onBeforeAllocate?.();
+
+    const { width: fullW, height: fullH } = clampFullDimensions(srcW, srcH);
+
+    const fullCanvas = canvasPool.getCanvas('loader_full', fullW, fullH, {
+      willReadFrequently: true,
+    });
+    const fullCtx = canvasPool.getContext2D(fullCanvas, { willReadFrequently: true });
+    fullCtx.imageSmoothingEnabled = true;
+    fullCtx.imageSmoothingQuality = 'high';
+    fullCtx.drawImage(drawable, 0, 0, fullW, fullH);
+
+    let prevW = fullW;
+    let prevH = fullH;
+    if (prevW > previewMaxDim || prevH > previewMaxDim) {
+      if (prevW > prevH) {
+        prevH = Math.max(1, Math.round((prevH * previewMaxDim) / prevW));
+        prevW = previewMaxDim;
+      } else {
+        prevW = Math.max(1, Math.round((prevW * previewMaxDim) / prevH));
+        prevH = previewMaxDim;
+      }
+    }
+
+    const previewCanvas = canvasPool.getCanvas('loader_preview', prevW, prevH, {
+      willReadFrequently: true,
+    });
+    const prevCtx = canvasPool.getContext2D(previewCanvas, { willReadFrequently: true });
+    prevCtx.imageSmoothingEnabled = true;
+    prevCtx.imageSmoothingQuality = 'high';
+    prevCtx.drawImage(drawable, 0, 0, prevW, prevH);
+
+    return {
+      fullCanvas,
+      previewCanvas,
+      ratio: fullW / prevW,
+    };
+  }
+
+  static loadFromCanvas(
+    sourceCanvas: HTMLCanvasElement,
+    previewMaxDim = 1200,
+    onBeforeAllocate?: () => void
+  ): LoadedImageResult {
+    return ImageLoader.buildFromDrawable(
+      sourceCanvas,
+      sourceCanvas.width,
+      sourceCanvas.height,
+      previewMaxDim,
+      onBeforeAllocate
+    );
+  }
+
   static async loadFromFile(
     file: File | Blob,
     previewMaxDim = 1200,
@@ -117,48 +181,13 @@ export class ImageLoader {
 
     const decoded = await decodeToDrawable(targetBlob);
     try {
-      if (decoded.width <= 0 || decoded.height <= 0) {
-        throw new Error('Görsel boyutları geçersiz (0×0).');
-      }
-
-      // Yükleme başarılı olduktan sonra eski havuzu temizle
-      onBeforeAllocate?.();
-
-      const { width: fullW, height: fullH } = clampFullDimensions(decoded.width, decoded.height);
-
-      const fullCanvas = canvasPool.getCanvas('loader_full', fullW, fullH, {
-        willReadFrequently: true,
-      });
-      const fullCtx = canvasPool.getContext2D(fullCanvas, { willReadFrequently: true });
-      fullCtx.imageSmoothingEnabled = true;
-      fullCtx.imageSmoothingQuality = 'high';
-      fullCtx.drawImage(decoded.drawable, 0, 0, fullW, fullH);
-
-      let prevW = fullW;
-      let prevH = fullH;
-      if (prevW > previewMaxDim || prevH > previewMaxDim) {
-        if (prevW > prevH) {
-          prevH = Math.max(1, Math.round((prevH * previewMaxDim) / prevW));
-          prevW = previewMaxDim;
-        } else {
-          prevW = Math.max(1, Math.round((prevW * previewMaxDim) / prevH));
-          prevH = previewMaxDim;
-        }
-      }
-
-      const previewCanvas = canvasPool.getCanvas('loader_preview', prevW, prevH, {
-        willReadFrequently: true,
-      });
-      const prevCtx = canvasPool.getContext2D(previewCanvas, { willReadFrequently: true });
-      prevCtx.imageSmoothingEnabled = true;
-      prevCtx.imageSmoothingQuality = 'high';
-      prevCtx.drawImage(decoded.drawable, 0, 0, prevW, prevH);
-
-      return {
-        fullCanvas,
-        previewCanvas,
-        ratio: fullW / prevW,
-      };
+      return ImageLoader.buildFromDrawable(
+        decoded.drawable,
+        decoded.width,
+        decoded.height,
+        previewMaxDim,
+        onBeforeAllocate
+      );
     } finally {
       decoded.cleanup();
     }
