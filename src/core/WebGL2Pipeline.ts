@@ -34,6 +34,10 @@ export interface MrtFbo {
   height: number;
 }
 
+export interface DepthMrtFbo extends MrtFbo {
+  depthRbo: WebGLRenderbuffer;
+}
+
 const FULLSCREEN_QUAD_VS = `#version 300 es
 precision highp float;
 
@@ -362,6 +366,95 @@ export class WebGL2Pipeline {
     gl.deleteFramebuffer(target.fbo);
     gl.deleteTexture(target.textures[0]);
     gl.deleteTexture(target.textures[1]);
+  }
+
+  createDepthMrtFbo(width: number, height: number): DepthMrtFbo | null {
+    const gl = this.getContext();
+    if (!gl) return null;
+
+    const fbo = gl.createFramebuffer();
+    const tex0 = gl.createTexture();
+    const tex1 = gl.createTexture();
+    const depthRbo = gl.createRenderbuffer();
+    if (!fbo || !tex0 || !tex1 || !depthRbo) {
+      if (fbo) gl.deleteFramebuffer(fbo);
+      if (tex0) gl.deleteTexture(tex0);
+      if (tex1) gl.deleteTexture(tex1);
+      if (depthRbo) gl.deleteRenderbuffer(depthRbo);
+      return null;
+    }
+
+    const setupTex = (tex: WebGLTexture) => {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    };
+
+    setupTex(tex0);
+    setupTex(tex1);
+
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthRbo);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex0, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, tex1, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRbo);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+
+    if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(tex0);
+      gl.deleteTexture(tex1);
+      gl.deleteRenderbuffer(depthRbo);
+      return null;
+    }
+
+    return { fbo, textures: [tex0, tex1], depthRbo, width, height };
+  }
+
+  deleteDepthMrtFbo(target: DepthMrtFbo): void {
+    const gl = this.getContext();
+    if (!gl) return;
+    gl.deleteFramebuffer(target.fbo);
+    gl.deleteTexture(target.textures[0]);
+    gl.deleteTexture(target.textures[1]);
+    gl.deleteRenderbuffer(target.depthRbo);
+  }
+
+  uploadRgbaTexture(
+    data: Uint8Array | Uint8ClampedArray,
+    width: number,
+    height: number,
+    linear = false
+  ): WebGLTexture | null {
+    const gl = this.getContext();
+    if (!gl) return null;
+
+    const tex = gl.createTexture();
+    if (!tex) return null;
+
+    const filter = linear ? gl.LINEAR : gl.NEAREST;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return tex;
   }
 
   drawQuad(

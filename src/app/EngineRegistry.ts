@@ -73,7 +73,16 @@ export function createDefaultParams(): EngineParamsMap {
       impasto: true,
       colorVibration: 65,
     },
-    minecraft: { mode: 1, blockSize: 24, paletteKey: 'classic' },
+    minecraft: {
+      mode: 1,
+      blockSize: 24,
+      paletteKey: 'classic',
+      ditherMode: 'floyd-steinberg',
+      heightMode: 'luminance',
+      timeOfDay: 'day',
+      shaders: true,
+      cliffStrata: true,
+    },
     postcard: { mode: 'halftone_paper', stampMargin: 28, engraveDensity: 6, postmark: false },
     sensorcorrupt: {
       mode: 'chaos',
@@ -182,6 +191,23 @@ export const STUDIO_PRESETS: readonly StudioPreset[] = [
       position: 'bottom',
       comicFrame: false,
     },
+  },
+  {
+    id: 'voxel-diorama',
+    label: 'Voxel Diorama',
+    icon: '🧱',
+    engine: 'minecraft',
+    params: {
+      mode: 3,
+      blockSize: 18,
+      paletteKey: 'classic',
+      ditherMode: 'floyd-steinberg',
+      heightMode: 'terrain',
+      timeOfDay: 'sunset',
+      shaders: true,
+      cliffStrata: true,
+    },
+    textOverlay: { enabled: false, comicFrame: false },
   },
 ];
 
@@ -459,6 +485,7 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
     id: 'minecraft',
     label: 'Minecraft',
     icon: '🎮',
+    usesGpu: true,
     fields: [
       {
         type: 'select',
@@ -466,8 +493,9 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
         label: 'Render Modu',
         isNumeric: true,
         options: [
-          { value: '1', label: '2D Flat Map' },
-          { value: '2', label: '2.5D Isometric' },
+          { value: '1', label: '2D Map Art (Harita)' },
+          { value: '2', label: '2.5D İzometrik Shader' },
+          { value: '3', label: '3D Voxel Diorama' },
         ],
       },
       {
@@ -475,11 +503,56 @@ export const ENGINE_METADATA: readonly EngineMetadata[] = [
         key: 'paletteKey',
         label: 'Renk Paleti',
         options: [
-          { value: 'classic', label: 'Klasik Minecraft' },
-          { value: 'colorful', label: 'Renkli Blok Tonlama' },
+          { value: 'classic', label: 'Orijinal Blok Dokuları' },
+          { value: 'colorful', label: 'Blok + Renk Tonlama' },
+        ],
+      },
+      {
+        type: 'select',
+        key: 'ditherMode',
+        label: 'Blok Eşleme (Dither)',
+        options: [
+          { value: 'floyd-steinberg', label: 'Floyd-Steinberg (Yüksek Detay)' },
+          { value: 'bayer', label: 'Bayer 4×4 (Retro Harita)' },
+          { value: 'none', label: 'Keskin (Dither Yok)' },
         ],
       },
       { type: 'range', key: 'blockSize', label: 'Blok Boyutu', min: 8, max: 48, step: 2, unit: 'px' },
+      {
+        type: 'select',
+        key: 'heightMode',
+        label: 'Arazi Yüksekliği',
+        visibleWhen: { key: 'mode', notEquals: '1' },
+        options: [
+          { value: 'luminance', label: 'Parlaklık (Kabartma)' },
+          { value: 'terrain', label: 'Doğal Arazi (Su + Tepe)' },
+          { value: 'silhouette', label: 'Portre / Silüet Rölyefi' },
+          { value: 'flat', label: 'Düz Katman' },
+        ],
+      },
+      {
+        type: 'select',
+        key: 'timeOfDay',
+        label: 'Günün Saati',
+        visibleWhen: { key: 'mode', notEquals: '1' },
+        options: [
+          { value: 'day', label: 'Öğle Güneşi' },
+          { value: 'sunset', label: 'Altın Gün Batımı' },
+          { value: 'night', label: 'Ay Işığı & Parlayan Bloklar' },
+        ],
+      },
+      {
+        type: 'checkbox',
+        key: 'shaders',
+        label: 'Gelişmiş Shader (Gölge, Su, Bloom)',
+        visibleWhen: { key: 'mode', notEquals: '1' },
+      },
+      {
+        type: 'checkbox',
+        key: 'cliffStrata',
+        label: 'Jeolojik Kaya Katmanları',
+        visibleWhen: { key: 'mode', notEquals: '1' },
+      },
     ],
   },
   {

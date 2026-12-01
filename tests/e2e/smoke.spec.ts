@@ -151,8 +151,8 @@ test('processes all engines, maintains WebGL2/CPU orientation & alpha parity, an
   const stampSample = await sampleMainCanvas(page);
   expect(stampSample.minAlpha).toBe(255);
 
-  // Kalan CPU/Worker motorları (pixelart, thermalpaper, colorclash, minecraft, postcard)
-  for (const engine of ['pixelart', 'thermalpaper', 'colorclash', 'minecraft', 'postcard']) {
+  // Kalan CPU/Worker motorları (pixelart, thermalpaper, colorclash, postcard)
+  for (const engine of ['pixelart', 'thermalpaper', 'colorclash', 'postcard']) {
     await page.click(`.engine-btn[data-engine="${engine}"]`);
     await page.waitForTimeout(150);
     const dims = await sampleMainCanvas(page);
@@ -164,6 +164,42 @@ test('processes all engines, maintains WebGL2/CPU orientation & alpha parity, an
       expect(dims.h).toBe(120);
     }
   }
+
+  // Minecraft v2.1: Mod 1/2/3, koşullu kontroller ve GPU/CPU paritesi
+  await page.click('.engine-btn[data-engine="minecraft"]');
+  await page.waitForTimeout(180);
+  const mcM1 = await sampleMainCanvas(page);
+  expect(mcM1.w).toBe(160);
+  expect(mcM1.h).toBe(120);
+  expect(mcM1.minAlpha).toBe(255);
+  await expect(page.locator('#input-heightMode')).toBeHidden();
+  await expect(page.locator('#input-timeOfDay')).toBeHidden();
+
+  await page.selectOption('#input-mode', '2');
+  await expect(page.locator('#input-heightMode')).toBeVisible();
+  await expect(page.locator('#input-timeOfDay')).toBeVisible();
+  await page.waitForTimeout(200);
+  const mcM2Gpu = await sampleMainCanvas(page);
+  expect(mcM2Gpu.w).toBe(160);
+  expect(mcM2Gpu.minAlpha).toBe(255);
+
+  await gpuBadge.click();
+  await page.waitForTimeout(200);
+  const mcM2Cpu = await sampleMainCanvas(page);
+  expect(mcM2Cpu.w).toBe(160);
+  expect(mcM2Cpu.minAlpha).toBe(255);
+  await gpuBadge.click();
+
+  await page.click('.preset-btn[data-preset="voxel-diorama"]');
+  await expect(page.locator('.engine-btn[data-engine="minecraft"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#input-mode')).toHaveValue('3');
+  await page.waitForTimeout(200);
+  const mcM3 = await sampleMainCanvas(page);
+  expect(mcM3.minAlpha).toBe(255);
+
+  // Postcard'ı tekrar seçerek takip eden indirme testini koru
+  await page.click('.engine-btn[data-engine="postcard"]');
+  await page.waitForTimeout(150);
 
   // Önce / Sonra karşılaştırma düğmesi + Postcard merkezleme kontrolü
   const compareBtn = page.locator('#btnCompareToggle');

@@ -3,12 +3,14 @@
 import { downsampleAreaAverage } from '../core/ImageResampler.ts';
 import type {
   ColorClashParams,
+  MinecraftParams,
   PixelArtParams,
   SensorCorruptParams,
   ThermalPaperParams,
   VanGoghParams,
 } from '../core/types.ts';
 import { processColorClashPixels } from '../engines/ColorClashEngine.ts';
+import { buildVoxelWorld } from '../engines/minecraft/VoxelWorld.ts';
 import { processPixelArtGrid } from '../engines/PixelArtEngine.ts';
 import {
   applyPostcardPaperNoisePixels,
@@ -99,6 +101,17 @@ export type WorkerJobRequest =
       targetW: number;
       targetH: number;
       buffer: ArrayBuffer;
+    }
+  | {
+      id: number;
+      kind: 'minecraft-world';
+      width: number;
+      height: number;
+      cols: number;
+      rows: number;
+      params: MinecraftParams;
+      emitMesh: boolean;
+      buffer: ArrayBuffer;
     };
 
 export type WorkerJobResponse =
@@ -160,6 +173,21 @@ export type WorkerJobResponse =
       ok: true;
       kind: 'downsample';
       buffer: ArrayBuffer;
+    }
+  | {
+      id: number;
+      ok: true;
+      kind: 'minecraft-world';
+      cols: number;
+      rows: number;
+      maxHeight: number;
+      topBlockBuffer: ArrayBuffer;
+      heightsBuffer: ArrayBuffer;
+      isWaterBuffer: ArrayBuffer;
+      heightLightBuffer: ArrayBuffer;
+      surfaceColorBuffer: ArrayBuffer;
+      cellRgbaBuffer: ArrayBuffer;
+      meshBuffer: ArrayBuffer;
     }
   | {
       id: number;
@@ -288,6 +316,46 @@ ctx.onmessage = (event: MessageEvent<WorkerJobRequest>) => {
         const grid = downsampleAreaAverage(pixels, req.width, req.height, req.targetW, req.targetH);
         const outBuffer = grid.buffer as ArrayBuffer;
         ctx.postMessage({ id: req.id, ok: true, kind: 'downsample', buffer: outBuffer }, [outBuffer]);
+        return;
+      }
+
+      case 'minecraft-world': {
+        const pixels = new Uint8ClampedArray(req.buffer);
+        const grid = downsampleAreaAverage(pixels, req.width, req.height, req.cols, req.rows);
+        const world = buildVoxelWorld(grid, req.cols, req.rows, req.params, req.emitMesh);
+        const topBlockBuffer = toExactArrayBuffer(world.topBlockIndices);
+        const heightsBuffer = toExactArrayBuffer(world.heights);
+        const isWaterBuffer = toExactArrayBuffer(world.isWater);
+        const heightLightBuffer = toExactArrayBuffer(world.heightLightTex);
+        const surfaceColorBuffer = toExactArrayBuffer(world.surfaceColorTex);
+        const cellRgbaBuffer = toExactArrayBuffer(world.cellRgba);
+        const meshBuffer = toExactArrayBuffer(world.meshVertices);
+        ctx.postMessage(
+          {
+            id: req.id,
+            ok: true,
+            kind: 'minecraft-world',
+            cols: world.cols,
+            rows: world.rows,
+            maxHeight: world.maxHeight,
+            topBlockBuffer,
+            heightsBuffer,
+            isWaterBuffer,
+            heightLightBuffer,
+            surfaceColorBuffer,
+            cellRgbaBuffer,
+            meshBuffer,
+          },
+          [
+            topBlockBuffer,
+            heightsBuffer,
+            isWaterBuffer,
+            heightLightBuffer,
+            surfaceColorBuffer,
+            cellRgbaBuffer,
+            meshBuffer,
+          ]
+        );
         return;
       }
     }

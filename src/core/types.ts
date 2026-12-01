@@ -95,10 +95,19 @@ export interface VanGoghParams {
   colorVibration?: number;
 }
 
+export type MinecraftDitherMode = 'floyd-steinberg' | 'bayer' | 'none';
+export type MinecraftHeightMode = 'luminance' | 'terrain' | 'silhouette' | 'flat';
+export type MinecraftTimeOfDay = 'day' | 'sunset' | 'night';
+
 export interface MinecraftParams {
-  mode: 1 | 2;
+  mode: 1 | 2 | 3;
   blockSize: number;
   paletteKey: 'classic' | 'colorful';
+  ditherMode?: MinecraftDitherMode;
+  heightMode?: MinecraftHeightMode;
+  timeOfDay?: MinecraftTimeOfDay;
+  shaders?: boolean;
+  cliffStrata?: boolean;
 }
 
 export interface PostcardParams {
@@ -180,7 +189,8 @@ export interface SelectOption {
 
 export interface VisibleWhenRule {
   key: string;
-  equals: string;
+  equals?: string;
+  notEquals?: string;
 }
 
 export type ParamFieldSchema<K extends string = string> = (

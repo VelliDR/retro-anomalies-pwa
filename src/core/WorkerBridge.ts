@@ -1,12 +1,14 @@
 import { downsampleAreaAverage } from './ImageResampler.ts';
 import type {
   ColorClashParams,
+  MinecraftParams,
   PixelArtParams,
   SensorCorruptParams,
   ThermalPaperParams,
   VanGoghParams,
 } from './types.ts';
 import { processColorClashPixels } from '../engines/ColorClashEngine.ts';
+import { buildVoxelWorld, type VoxelWorldData } from '../engines/minecraft/VoxelWorld.ts';
 import { processPixelArtGrid, type PixelArtGridResult } from '../engines/PixelArtEngine.ts';
 import {
   applyPostcardPaperNoisePixels,
@@ -316,6 +318,52 @@ export class WorkerBridge {
       (id, buffer) => ({ id, kind: 'downsample', width, height, targetW, targetH, buffer }),
       (res) => (res.kind === 'downsample' ? new Uint8ClampedArray(res.buffer) : null),
       () => downsampleAreaAverage(pixels, width, height, targetW, targetH),
+      signal
+    );
+  }
+
+  buildMinecraftWorld(
+    pixels: Uint8ClampedArray,
+    width: number,
+    height: number,
+    cols: number,
+    rows: number,
+    params: MinecraftParams,
+    emitMesh: boolean,
+    signal?: AbortSignal
+  ): Promise<VoxelWorldData> {
+    return this.runWithPixelBuffer(
+      pixels,
+      (id, buffer) => ({
+        id,
+        kind: 'minecraft-world',
+        width,
+        height,
+        cols,
+        rows,
+        params,
+        emitMesh,
+        buffer,
+      }),
+      (res) =>
+        res.kind === 'minecraft-world'
+          ? {
+              cols: res.cols,
+              rows: res.rows,
+              maxHeight: res.maxHeight,
+              topBlockIndices: new Uint8Array(res.topBlockBuffer),
+              heights: new Uint8Array(res.heightsBuffer),
+              isWater: new Uint8Array(res.isWaterBuffer),
+              heightLightTex: new Uint8Array(res.heightLightBuffer),
+              surfaceColorTex: new Uint8Array(res.surfaceColorBuffer),
+              cellRgba: new Uint8ClampedArray(res.cellRgbaBuffer),
+              meshVertices: new Float32Array(res.meshBuffer),
+            }
+          : null,
+      () => {
+        const grid = downsampleAreaAverage(pixels, width, height, cols, rows);
+        return buildVoxelWorld(grid, cols, rows, params, emitMesh);
+      },
       signal
     );
   }

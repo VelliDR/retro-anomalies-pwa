@@ -28,7 +28,7 @@ Fotoğrafları tamamen kendi cihazınızda, sunucuya hiçbir veri göndermeden d
 - **Kötü Fotokopi (Fanzine):** Sert siyah-beyaz kontrast ve toner lekeleriyle fotokopi zine estetiği üretir.
 - **Color Clash:** 80'lerin klasik ev bilgisayarlarındaki blok bazlı renk taşması hissini yaşatır.
 - **Van Gogh:** Kıvrımlı fırça darbeleri, sıcak-soğuk renk titreşimi, yıldız ve ışık parlamaları ile üç boyutlu yağlı boya kabartma dokusuyla görselleri tabloya dönüştürür.
-- **Minecraft:** Fotoğrafları küp blok dokularından oluşan düz haritalara veya üç boyutlu izometrik blok yığınlarına çevirir.
+- **Minecraft:** Fotoğrafları zengin piksel bloklarından oluşan harita tablolarına, kaya ve maden katmanlı izometrik modellere ya da öğle, gün batımı ve ay ışığı atmosferiyle gölge, yansımalı su ve parlayan blok ışıkları sunan 3 boyutlu küp dünyalara dönüştürür.
 - **Kartpostal / Pul:** Tırtıklı posta pulu çerçevesi, nostaljik posta mührü ve banknot gravürü tarzında el çizimi tarama efektleri uygular.
 
 ### Öne Çıkan Özellikler ✨

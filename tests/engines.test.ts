@@ -15,6 +15,14 @@ import { processPixelArtGrid } from '../src/engines/PixelArtEngine.ts';
 import { computePostcardEngravingSegments } from '../src/engines/PostcardEngine.ts';
 import { processSensorCorruptPixels } from '../src/engines/SensorCorruptEngine.ts';
 import { processThermalDots } from '../src/engines/ThermalPaperEngine.ts';
+import { buildVoxelCamera } from '../src/engines/MinecraftEngine.ts';
+import { ATLAS_HEIGHT, ATLAS_WIDTH, getBlockAtlas } from '../src/engines/minecraft/BlockAtlas.ts';
+import {
+  buildVoxelWorld,
+  quantizeGridToBlocks,
+  resolveCliffStrataBlock,
+  VOXEL_FLOATS_PER_VERTEX,
+} from '../src/engines/minecraft/VoxelWorld.ts';
 
 describe('ImageResampler', () => {
   it('computes exact box area average when downsampling 4x4 -> 2x2', () => {
@@ -293,5 +301,88 @@ describe('Worker-Ready Engine Kernels', () => {
     for (const preset of STUDIO_PRESETS) {
       expect(ENGINE_METADATA_MAP[preset.engine]).toBeDefined();
     }
+  });
+});
+
+describe('Minecraft Voxel & BlockAtlas', () => {
+  it('generates valid 16x16 texture atlas with side mappings and emissive metadata', () => {
+    const atlas = getBlockAtlas();
+    expect(atlas.atlasPixels.length).toBe(ATLAS_WIDTH * ATLAS_HEIGHT * 4);
+    expect(atlas.blocks.length).toBeGreaterThanOrEqual(65);
+    expect(atlas.byId.grass_top.sideIndex).toBe(atlas.byId.grass_side.index);
+    expect(atlas.byId.glowstone.emissive).toBeGreaterThan(0.5);
+    expect(atlas.byId.water.isWater).toBe(true);
+    expect(atlas.byId.smooth_quartz.saturation).toBeLessThan(0.15);
+  });
+
+  it('prevents desaturated sepia/gray pixels from turning into emissive lamps across dither modes', () => {
+    const cols = 6;
+    const rows = 6;
+    const grid = new Uint8ClampedArray(cols * rows * 4);
+    for (let i = 0; i < cols * rows; i++) {
+      // Sıcak açık sepya/krem kağıt tonu
+      grid[i * 4] = 236;
+      grid[i * 4 + 1] = 224;
+      grid[i * 4 + 2] = 186;
+      grid[i * 4 + 3] = 255;
+    }
+
+    const atlas = getBlockAtlas();
+    for (const ditherMode of ['floyd-steinberg', 'bayer', 'none'] as const) {
+      const blocks = quantizeGridToBlocks(grid, cols, rows, ditherMode);
+      expect(blocks.length).toBe(cols * rows);
+      for (const bIdx of blocks) {
+        expect(atlas.blocks[bIdx]!.emissive).toBe(0);
+      }
+    }
+  });
+
+  it('builds stratified voxel worlds, silhouette frame tapering, and finite ortho/perspective cameras', () => {
+    const atlas = getBlockAtlas();
+    expect(resolveCliffStrataBlock(atlas.byId.grass_top, 1, 1, 1, 10, true).id).toBe('bedrock');
+    expect(resolveCliffStrataBlock(atlas.byId.grass_top, 1, 1, 9, 10, true).id).toBe('dirt');
+
+    const cols = 10;
+    const rows = 10;
+    const grid = new Uint8ClampedArray(cols * rows * 4);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const i = (y * cols + x) * 4;
+        const isFrame = x === 0 || y === 0 || x === cols - 1 || y === rows - 1;
+        const isSubject = x >= 4 && x <= 5 && y >= 4 && y <= 5;
+        const v = isFrame ? 15 : isSubject ? 30 : 230;
+        grid[i] = v;
+        grid[i + 1] = v;
+        grid[i + 2] = v;
+        grid[i + 3] = 255;
+      }
+    }
+
+    const silWorld = buildVoxelWorld(
+      grid,
+      cols,
+      rows,
+      {
+        mode: 2,
+        blockSize: 16,
+        paletteKey: 'classic',
+        ditherMode: 'none',
+        heightMode: 'silhouette',
+        timeOfDay: 'day',
+        shaders: true,
+        cliffStrata: true,
+      },
+      true
+    );
+
+    expect(silWorld.meshVertices.length % VOXEL_FLOATS_PER_VERTEX).toBe(0);
+    expect(silWorld.meshVertices.length).toBeGreaterThan(0);
+    // Dış ince tarama çerçevesi yerine merkezdeki özne daha yüksek rölyef oluşturmalı
+    expect(silWorld.heights[4 * cols + 4]!).toBeGreaterThan(silWorld.heights[0]!);
+
+    const orthoCam = buildVoxelCamera(cols, rows, silWorld.maxHeight, 800, 600, 2);
+    const perspCam = buildVoxelCamera(cols, rows, silWorld.maxHeight, 800, 600, 3);
+    for (const v of orthoCam.viewProj) expect(Number.isFinite(v)).toBe(true);
+    for (const v of perspCam.viewProj) expect(Number.isFinite(v)).toBe(true);
   });
 });

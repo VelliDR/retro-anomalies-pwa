@@ -12,6 +12,13 @@ export interface ParamControlsCallbacks {
   onResetEngine: () => void;
 }
 
+function matchesVisibleRule(value: unknown, rule: { equals?: string; notEquals?: string }): boolean {
+  const str = String(value ?? '');
+  if (rule.equals !== undefined && str !== rule.equals) return false;
+  if (rule.notEquals !== undefined && str === rule.notEquals) return false;
+  return true;
+}
+
 export function renderParamControls(
   container: HTMLElement,
   engineId: EngineId,
@@ -51,7 +58,8 @@ export function renderParamControls(
   const conditionalWrappers: Array<{
     el: HTMLElement;
     key: string;
-    equals: string;
+    equals?: string;
+    notEquals?: string;
     visibleDisplay: string;
   }> = [];
 
@@ -64,7 +72,7 @@ export function renderParamControls(
         params[key] = value;
         for (const entry of conditionalWrappers) {
           if (entry.key === key) {
-            entry.el.style.display = String(value) === entry.equals ? entry.visibleDisplay : 'none';
+            entry.el.style.display = matchesVisibleRule(value, entry) ? entry.visibleDisplay : 'none';
           }
         }
         callbacks.onParamChange();
@@ -74,12 +82,14 @@ export function renderParamControls(
 
     if ('visibleWhen' in field && field.visibleWhen) {
       const visibleDisplay = field.type === 'checkbox' ? 'flex' : 'block';
-      const currentVal = String(params[field.visibleWhen.key] ?? '');
-      group.style.display = currentVal === field.visibleWhen.equals ? visibleDisplay : 'none';
+      group.style.display = matchesVisibleRule(params[field.visibleWhen.key], field.visibleWhen)
+        ? visibleDisplay
+        : 'none';
       conditionalWrappers.push({
         el: group,
         key: field.visibleWhen.key,
         equals: field.visibleWhen.equals,
+        notEquals: field.visibleWhen.notEquals,
         visibleDisplay,
       });
     }
